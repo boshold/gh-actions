@@ -61,7 +61,7 @@ out browsers-key "$key"
 if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then out with-deps false; else out with-deps true; fi
 
 case "${CACHE:-auto}" in
-  auto) if [[ "${CI_LOCAL_CACHE:-}" == "1" || "$install" == false ]]; then out cache false; else out cache true; fi ;;
+  auto) if [[ "$install" == false || ( "${CI_LOCAL_CACHE:-}" == "1" && "${CI_CACHE_SCOPED:-}" != "1" ) ]]; then out cache false; else out cache true; fi ;;
   off) out cache false ;;
   *) echo "::error::invalid cache: ${CACHE} (auto, off)"; exit 1 ;;
 esac

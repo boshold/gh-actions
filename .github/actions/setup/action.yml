@@ -27,7 +27,7 @@ inputs:
     description: Bun version to install; "file" reads .bun-version in working-directory; empty skips Bun
     default: ""
   cache:
-    description: auto (GitHub cache unless CI_LOCAL_CACHE=1 on the runner) or off
+    description: auto (Actions cache for the pnpm store, skipped when the runner sets CI_LOCAL_CACHE=1 without CI_CACHE_SCOPED=1) or off
     default: auto
 
 outputs:

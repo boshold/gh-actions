@@ -55,6 +55,13 @@ check "hosted: env untouched" "$GENV" ""
 check "hosted: node cache on" "$(grep '^node-cache=' <<< "$OUT")" "node-cache=pnpm"
 check "hosted: package-json" "$(grep '^package-json=' <<< "$OUT")" "package-json=package.json"
 
+run "pnpm@11.3.0" CI_LOCAL_CACHE=1
+check "local store: Actions cache off" "$(grep '^node-cache=' <<< "$OUT")" "node-cache="
+run "pnpm@11.3.0" CI_LOCAL_CACHE=1 CI_CACHE_SCOPED=1
+check "local store + scoped cache server: pnpm store cached" "$(grep '^node-cache=' <<< "$OUT")" "node-cache=pnpm"
+run "pnpm@11.3.0" CI_LOCAL_CACHE=1 CI_CACHE_SCOPED=1 CACHE=off
+check "scoped cache server, cache off" "$(grep '^node-cache=' <<< "$OUT")" "node-cache="
+
 # Exact pre-baked version (with and without the integrity suffix)
 run "pnpm@11.3.0+sha512.abc" CI_LOCAL_CACHE=1 PNPM_HOME=/home/runner/.local/share/pnpm
 check "opt: pre-baked 11" "$(mode)" opt

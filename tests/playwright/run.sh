@@ -35,11 +35,15 @@ run CACHE=off BROWSERS="webkit chromium"
 check "hosted, cache off" $'version=1.60.0\npath=/home/test/.cache/ms-playwright\nbrowsers-key=chromium-webkit\nwith-deps=true\ncache=false\ninstall=true'
 run CI_LOCAL_CACHE=1 PLAYWRIGHT_BROWSERS_PATH=/data/store/ms-playwright PLAYWRIGHT_SKIP_BROWSER_GC=1
 check "local cache" $'version=1.60.0\npath=/data/store/ms-playwright\nbrowsers-key=chromium\nwith-deps=false\ncache=false\ninstall=true'
+run CI_LOCAL_CACHE=1 CI_CACHE_SCOPED=1 PLAYWRIGHT_BROWSERS_PATH=/data/store/ms-playwright
+check "scoped cache server: cache on" $'version=1.60.0\npath=/data/store/ms-playwright\nbrowsers-key=chromium\nwith-deps=false\ncache=true\ninstall=true'
 run CI_LOCAL_CACHE=1 CACHE=off
 check "local cache, cache off" $'version=1.60.0\npath=/home/test/.cache/ms-playwright\nbrowsers-key=chromium\nwith-deps=false\ncache=false\ninstall=true'
 
 # Baked browsers (runner image)
 BAKED="$TMP/baked"; mkdir -p "$BAKED/chromium-1200" "$BAKED/firefox-1500"; echo 1.60.0 > "$BAKED/.playwright-version"
+run CI_LOCAL_CACHE=1 CI_CACHE_SCOPED=1 PLAYWRIGHT_BROWSERS_PATH=/data/store/ms-playwright CI_PLAYWRIGHT_BAKED_PATH="$BAKED" BROWSERS="chromium firefox"
+check "scoped cache server, baked match: no cache" $'version=1.60.0\npath='"$BAKED"$'\nbrowsers-key=chromium-firefox\nwith-deps=false\ncache=false\ninstall=false'
 run CI_LOCAL_CACHE=1 PLAYWRIGHT_BROWSERS_PATH=/data/store/ms-playwright CI_PLAYWRIGHT_BAKED_PATH="$BAKED" BROWSERS="chromium firefox"
 check "baked: same version, browsers present" $'version=1.60.0\npath='"$BAKED"$'\nbrowsers-key=chromium-firefox\nwith-deps=false\ncache=false\ninstall=false'
 if [[ "$GENV" == "PLAYWRIGHT_BROWSERS_PATH=$BAKED" ]]; then echo "ok   baked: env points at baked"; pass=$((pass + 1)); else echo "FAIL baked env: $GENV"; failed=$((failed + 1)); fi

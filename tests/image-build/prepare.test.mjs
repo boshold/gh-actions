@@ -128,6 +128,8 @@ test('push on a self-hosted runner (CI_LOCAL_CACHE=1) writes the cache but never
   const selfPush = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1', PUSH: 'true', IMAGE: 'ghcr.io/o/app', TAGS: 'v1' })
   assert.equal(selfPush.status, 0, selfPush.log)
   assert.equal(selfPush.outputs['cache-from'], '')
+  const scopedPush = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1', CI_CACHE_SCOPED: '1', PUSH: 'true', IMAGE: 'ghcr.io/o/app', TAGS: 'v1' })
+  assert.equal(scopedPush.outputs['cache-from'], '', 'release pushes never read the cache, even on a ref-scoped server')
   assert.equal(selfPush.outputs['cache-to'], 'type=gha,mode=max,scope=app')
 
   const selfLoad = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1' })

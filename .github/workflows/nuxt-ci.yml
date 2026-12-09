@@ -60,7 +60,7 @@ on:
       cache:
         type: string
         default: auto
-        description: auto (GitHub cache; with CI_LOCAL_CACHE=1 on the runner the pnpm store and Playwright caches are skipped, lint and build caches stay) or off
+        description: auto (GitHub cache; with CI_LOCAL_CACHE=1 on the runner the pnpm store and Playwright caches are skipped unless CI_CACHE_SCOPED=1, lint and build caches stay) or off
       env:
         type: string
         default: ""

@@ -15,7 +15,7 @@ inputs:
     description: Custom install command run instead of the default install/install-deps (always runs)
     default: ""
   cache:
-    description: auto (GitHub cache unless CI_LOCAL_CACHE=1 on the runner) or off
+    description: auto (Actions cache, skipped when the runner sets CI_LOCAL_CACHE=1 without CI_CACHE_SCOPED=1, or when baked browsers match) or off
     default: auto
 
 outputs:

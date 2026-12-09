@@ -92,8 +92,11 @@ if [[ -f "$(rel pnpm-lock.yaml)" ]]; then lockfile="$(rel pnpm-lock.yaml)"
 elif [[ -f pnpm-lock.yaml ]]; then lockfile=pnpm-lock.yaml; fi
 out lockfile "$lockfile"
 
+# CI_LOCAL_CACHE=1 alone: the store is local, skip the Actions cache. With CI_CACHE_SCOPED=1 (the
+# runner's cache server scopes entries per repository and ref, like GitHub) the store is cached as on
+# hosted runners, since per-job stores start empty.
 case "${CACHE:-auto}" in
-  auto) if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then out node-cache ""; else out node-cache pnpm; fi ;;
+  auto) if [[ "${CI_LOCAL_CACHE:-}" == "1" && "${CI_CACHE_SCOPED:-}" != "1" ]]; then out node-cache ""; else out node-cache pnpm; fi ;;
   off) out node-cache "" ;;
   *) echo "::error::invalid cache: ${CACHE} (auto, off)"; exit 1 ;;
 esac
