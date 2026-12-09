@@ -1,0 +1,5 @@
+jobs:
+  a:
+    runs-on: ${{ vars.CI_SELFHOSTED || 'selfhosted-linux' }}
+  b:
+    runs-on: ${{vars.ci_selfhosted||'selfhosted-linux'}} # requires self-hosted

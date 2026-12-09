@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runner label contract lint. Run: tests/runner-labels/check.sh [workflow files...] (default: .github/workflows/*.yml, templates/**/*.yml).
 # - The last fallback of every `||` chain must be a GitHub-hosted label, never blacksmith-* or selfhosted-*.
+#   Only exception, for jobs that require self-hosted: exactly `${{ vars.CI_SELFHOSTED || 'selfhosted-linux' }}`.
 # - Every CI_RUNNER_{LIGHT,STANDARD,HEAVY} must be preceded by `vars.CI_SELFHOSTED ||`.
 # `runs-on: ${{ matrix.<key> }}` lints the `<key>:` values of the same file.
 set -euo pipefail
@@ -39,6 +40,10 @@ error() { echo "::error file=$1,line=$2::$3"; failed=1; }
 # lint <file> <line> <value>
 lint() {
   local file="$1" line="$2" value="$3" labels label tiers guarded
+  # Requires self-hosted (queues while the pool is down); expression contexts are case-insensitive.
+  local required="^\\$\\{\\{[[:space:]]*vars\\.ci_selfhosted[[:space:]]*\\|\\|[[:space:]]*'selfhosted-linux'[[:space:]]*\\}\\}([[:space:]]+#.*)?$"
+  local lowered="${value,,}"
+  [[ "$lowered" =~ $required ]] && return 0
   # A plain label is its own last fallback; inside an expression every `|| '<label>'` is.
   # shellcheck disable=SC2016 # literal ${{
   if [[ "$value" == *'${{'* ]]; then
