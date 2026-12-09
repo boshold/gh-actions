@@ -36,6 +36,9 @@ for f in "$FIX"/bad/*.yml; do
   expect "bad/$(basename "$f")" 1 "file=$f," "$f"
 done
 
+for f in selfhosted-arm64 selfhosted-macos selfhosted-literal; do
+  expect "bad/$f: CI_SELFHOSTED only before LIGHT/STANDARD/HEAVY" 1 "may only precede" "$FIX/bad/$f.yml"
+done
 expect "bad/matrix reports the value line" 1 "file=$FIX/bad/matrix.yml,line=7::" "$FIX/bad/matrix.yml"
 # A block scalar at the end of one file must be reported under that file, not the next.
 expect "block scalar at EOF, next file clean" 1 "file=$FIX/bad/block-eof.yml,line=3::" "$FIX/bad/block-eof.yml" "$FIX/good/plain.yml"

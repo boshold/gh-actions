@@ -2,7 +2,8 @@
 # Runner label contract lint. Run: tests/runner-labels/check.sh [workflow files...] (default: .github/workflows/*.yml, templates/**/*.yml).
 # - The last fallback of every `||` chain must be a GitHub-hosted label, never blacksmith-* or selfhosted-*.
 #   Only exception, for jobs that require self-hosted: exactly `${{ vars.CI_SELFHOSTED || 'selfhosted-linux' }}`.
-# - Every CI_RUNNER_{LIGHT,STANDARD,HEAVY} must be preceded by `vars.CI_SELFHOSTED ||`.
+# - Every CI_RUNNER_{LIGHT,STANDARD,HEAVY} must be preceded by `vars.CI_SELFHOSTED ||`, and
+#   `vars.CI_SELFHOSTED ||` may only precede those tiers (never ARM64, MACOS or a literal).
 # `runs-on: ${{ matrix.<key> }}` lints the `<key>:` values of the same file.
 set -euo pipefail
 
@@ -39,7 +40,7 @@ error() { echo "::error file=$1,line=$2::$3"; failed=1; }
 
 # lint <file> <line> <value>
 lint() {
-  local file="$1" line="$2" value="$3" labels label tiers guarded
+  local file="$1" line="$2" value="$3" labels label tiers guarded selfhosted
   # Requires self-hosted (queues while the pool is down); expression contexts are case-insensitive.
   local required="^\\$\\{\\{[[:space:]]*vars\\.ci_selfhosted[[:space:]]*\\|\\|[[:space:]]*'selfhosted-linux'[[:space:]]*\\}\\}([[:space:]]+#.*)?$"
   local lowered="${value,,}"
@@ -64,6 +65,10 @@ lint() {
   guarded="$({ grep -oiE 'vars\.CI_SELFHOSTED[[:space:]]*\|\|[[:space:]]*vars\.CI_RUNNER_(LIGHT|STANDARD|HEAVY)' <<< "$value" || true; } | wc -l)"
   if ((tiers != guarded)); then
     error "$file" "$line" "every vars.CI_RUNNER_{LIGHT,STANDARD,HEAVY} must follow 'vars.CI_SELFHOSTED ||'"
+  fi
+  selfhosted="$({ grep -oiE 'vars\.CI_SELFHOSTED([^A-Za-z0-9_]|$)' <<< "$value" || true; } | wc -l)"
+  if ((selfhosted != guarded)); then
+    error "$file" "$line" "'vars.CI_SELFHOSTED ||' may only precede vars.CI_RUNNER_{LIGHT,STANDARD,HEAVY}"
   fi
 }
 

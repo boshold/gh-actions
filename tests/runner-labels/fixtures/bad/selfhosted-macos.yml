@@ -1,0 +1,3 @@
+jobs:
+  a:
+    runs-on: ${{ vars.CI_SELFHOSTED || vars.CI_RUNNER_MACOS || 'macos-latest' }}
