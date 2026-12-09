@@ -71,7 +71,7 @@ What keeps the fast stage fast:
 - One install per job, Nuxt prepared once. ESLint cache restored. `NUXT_TELEMETRY_DISABLED=1`.
 - Services start only in the `verify` job, once. The image is built in the same job, so the database and Mailpit are not started twice.
 - Docker builds use the BuildKit GitHub Actions cache (`type=gha`), scoped per Dockerfile, or the remote BuildKit's own cache with `CI_BUILDKIT_HOST`.
-- Postgres keeps its data on tmpfs with `fsync` off (`postgres-durable: false`, the default).
+- Postgres keeps its data on tmpfs (2 GiB) with `fsync` off by default. Set `postgres-durable: true` on `nuxt-ci`, `node-ci`, `extra-tests`, `release-image` or `release-demo` (or on the `services` action) for a Docker volume with durable writes.
 - Playwright browsers are cached by the resolved Playwright version. On a cache hit only the OS packages are installed.
 - `nuxt-build-cache: true` caches `node_modules/.cache/nuxt` for Nuxt's `experimental.buildCache`.
 

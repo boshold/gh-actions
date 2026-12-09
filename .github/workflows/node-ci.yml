@@ -99,6 +99,10 @@ on:
         type: string
         default: ""
         description: Starts Postgres for the check, matrix and extra jobs
+      postgres-durable:
+        type: boolean
+        default: false
+        description: Keep Postgres data on a Docker volume with durable writes; false is tmpfs with fsync off
       postgres-user:
         type: string
         default: postgres
@@ -275,6 +279,7 @@ jobs:
         uses: $/.github/actions/services
         with:
           postgres-version: ${{ inputs.postgres-version }}
+          postgres-durable: ${{ inputs.postgres-durable }}
           postgres-user: ${{ inputs.postgres-user }}
           postgres-password: ${{ inputs.postgres-password }}
           postgres-db: ${{ inputs.postgres-db }}
@@ -468,6 +473,7 @@ jobs:
         uses: $/.github/actions/services
         with:
           postgres-version: ${{ inputs.postgres-version }}
+          postgres-durable: ${{ inputs.postgres-durable }}
           postgres-user: ${{ inputs.postgres-user }}
           postgres-password: ${{ inputs.postgres-password }}
           postgres-db: ${{ inputs.postgres-db }}
@@ -541,6 +547,7 @@ jobs:
       cache: ${{ inputs.cache }}
       env: ${{ inputs.env }}
       postgres-version: ${{ inputs.postgres-version }}
+      postgres-durable: ${{ inputs.postgres-durable }}
       postgres-user: ${{ inputs.postgres-user }}
       postgres-password: ${{ inputs.postgres-password }}
       postgres-db: ${{ inputs.postgres-db }}

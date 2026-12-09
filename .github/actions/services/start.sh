@@ -117,11 +117,12 @@ if [[ -n "${MAILPIT_VERSION:-}" ]]; then
   mp="ci-mailpit-${suffix}"
   state mailpit_container "$mp"
   docker rm --force --volumes "$mp" >/dev/null 2>&1 || true
+  # Deliberate tradeoff: --log-driver none saves the log writes of every received mail, at the cost of no
+  # docker logs on failure. Mail content stays readable through the Mailpit API.
   docker run -d --name "$mp" --pull missing --log-driver none \
     -p "${MAILPIT_SMTP_PORT}:1025" \
     -p "${MAILPIT_HTTP_PORT}:8025" \
     "axllent/mailpit:${MAILPIT_VERSION}" >/dev/null
-  # --log-driver none: no docker logs to show on failure
   wait_for "mailpit:${MAILPIT_VERSION}" "" curl -fs --max-time 5 "http://127.0.0.1:${MAILPIT_HTTP_PORT}/readyz"
   out mailpit-container "$mp"
 fi
