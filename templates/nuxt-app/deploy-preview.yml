@@ -18,7 +18,7 @@ jobs:
       && github.event.label.name == 'preview'
       || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
       && contains(github.event.pull_request.labels.*.name, 'preview'))
-    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions: {}
     steps:
@@ -31,7 +31,7 @@ jobs:
     concurrency:
       group: deploy-preview
       cancel-in-progress: false
-    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       pull-requests: write

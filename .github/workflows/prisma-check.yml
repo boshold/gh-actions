@@ -101,7 +101,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(inputs.targets) }}
-    runs-on: ${{ matrix.target.postgres-version && (inputs.runner-standard || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest') || (inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest') }}
+    runs-on: ${{ matrix.target.postgres-version && (inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04') || (inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04') }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,7 +177,7 @@ jobs:
 
   parity:
     if: inputs.parity-command != '' || fromJSON(inputs.targets)[1] != null
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

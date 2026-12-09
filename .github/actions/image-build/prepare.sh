@@ -77,6 +77,16 @@ scope="${CACHE_SCOPE:-$dockerfile}"
 scope="$(printf '%s' "$scope" | tr -c 'A-Za-z0-9_.-' '-')"
 out cache-scope "$scope"
 
+# The self-hosted cache server scopes entries by repository only, not by ref: a PR job could seed what
+# a release reads. Pushes on such runners (CI_LOCAL_CACHE=1) write the cache but never read it.
+if [[ "$pushing" == true && "${CI_LOCAL_CACHE:-}" == "1" ]]; then
+  echo "push on a self-hosted runner: cache-from off (cache is repo-scoped, not ref-scoped)"
+  out cache-from ""
+else
+  out cache-from "type=gha,scope=${scope}"
+fi
+out cache-to "type=gha,mode=max,scope=${scope}"
+
 case "${PROVENANCE:-min}" in
   min|max) provenance="mode=${PROVENANCE:-min}" ;;
   false) provenance=false ;;

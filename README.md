@@ -27,16 +27,18 @@ Copy a starting point from [`templates/`](templates) and adjust it.
 Every job picks its runner with the same expression:
 
 ```yaml
-runs-on: ${{ inputs.runner-standard || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest' }}
+runs-on: ${{ inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04' }}
 ```
 
-- Public repositories always run on GitHub-hosted runners. `CI_RUNNER_*` variables are ignored there, so a public repository can never land on a self-hosted runner.
-- Private repositories use the `CI_RUNNER_LIGHT`, `CI_RUNNER_STANDARD`, `CI_RUNNER_ARM64` and `CI_RUNNER_MACOS` repository or organization variables, and fall back to GitHub-hosted runners when a variable is not set.
-- A `runner-*` input overrides both.
+- Public repositories always run on GitHub-hosted runners. `CI_SELFHOSTED` and `CI_RUNNER_*` variables are ignored there, so a public repository can never land on a self-hosted runner.
+- Private repositories use `CI_SELFHOSTED` (set while the self-hosted pool is up) for Linux jobs, then the `CI_RUNNER_LIGHT`, `CI_RUNNER_STANDARD`, `CI_RUNNER_HEAVY`, `CI_RUNNER_ARM64` and `CI_RUNNER_MACOS` repository or organization variables, and fall back to GitHub-hosted runners when no variable is set. ARM64 and macOS jobs never use `CI_SELFHOSTED`.
+- The last fallback is always a GitHub-hosted label (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest`). The self-test lint fails on a `blacksmith-*` or `selfhosted-*` fallback.
+- Every `vars.CI_SELFHOSTED` and `vars.CI_RUNNER_*` must sit behind `github.event.repository.private &&` (directly, or inside the parenthesized group after it); the lint (`tests/runner-labels/check.sh`) fails otherwise, and on a negated `!github.event.repository.private`. It checks `runs-on`, matrix values used by `runs-on`, and `runner-*:` inputs passed in `with:`. A job that requires self-hosted uses exactly `${{ github.event.repository.private && vars.CI_SELFHOSTED || 'selfhosted-linux' }}`.
+- A `runner-*` input overrides all of them.
 
 Nothing in this repo decides which runner a private repository should use. That lives elsewhere and only writes the variables.
 
-Self-hosted runners need runner version 2.336.0 or newer, because the workflows load their own actions with `uses: $/...` (see [Development](#development)). Set `CI_LOCAL_CACHE=1` in the runner environment when the runner keeps a persistent pnpm store; the GitHub cache is then skipped.
+Self-hosted runners need runner version 2.336.0 or newer, because the workflows load their own actions with `uses: $/...` (see [Development](#development)). Set `CI_LOCAL_CACHE=1` in the runner environment when the runner has a local pnpm store; the pnpm store and Playwright GitHub caches are then skipped, unless the runner also sets `CI_CACHE_SCOPED=1` (its cache server validates job tokens and scopes entries per repository and ref, like GitHub; nash's per-job stores start empty): then `setup` caches the pnpm store and `playwright` the browsers through the Actions cache as on hosted runners. Repos using `actions/setup-go` with `cache: true` cache `GOMODCACHE` the same way; there is no shared Go or npm action here. Release image pushes never read the cache either way. Lint and Nuxt build caches stay on, so point `ACTIONS_RESULTS_URL` at a local cache server. `image-build` always builds in the job's own Docker (buildx `docker-container` driver; on nash the job's fresh dind, no shared BuildKit) with the `type=gha` cache, and pushes on a `CI_LOCAL_CACHE=1` runner write the cache but never read it (a self-hosted cache server scopes entries by repository, not by ref). With `CI_LOCAL_CACHE=1`, `setup` installs into `pnpm_config_store_dir` (default `/data/store/pnpm`, or a per-job store under `RUNNER_TEMP` when that directory is read-only; it writes both `pnpm_config_store_dir` and `npm_config_store_dir`, because pnpm >= 11 ignores `npm_config_*`. pnpm 10 reads `npm_config_store_dir`, but a `storeDir` in `pnpm-workspace.yaml` wins over it) and `playwright` installs browsers into `PLAYWRIGHT_BROWSERS_PATH` (or a per-job path when it is read-only) without `--with-deps`, so the image must ship the browser host libraries (the nash image ships them for Chromium and WebKit only; a Firefox job there needs `sudo npx playwright install-deps firefox` first). When the image bakes browsers (`CI_PLAYWRIGHT_BAKED_PATH` with a `.playwright-version` file) and the repo resolves that Playwright version, `playwright` points `PLAYWRIGHT_BROWSERS_PATH` there and installs nothing. When the image ships pnpm under `/opt/pnpm/<version>/pnpm`, `setup` uses it instead of `pnpm/action-setup`; for a missing pnpm >= 11 version pinned in the working directory's own `package.json`, the newest shipped pnpm >= 11 downloads the pinned one into `PNPM_HOME`. A pin inherited from the repository root uses `pnpm/action-setup`.
 
 ## CI stages
 
@@ -70,6 +72,7 @@ What keeps the fast stage fast:
 - One install per job, Nuxt prepared once. ESLint cache restored. `NUXT_TELEMETRY_DISABLED=1`.
 - Services start only in the `verify` job, once. The image is built in the same job, so the database and Mailpit are not started twice.
 - Docker builds use the BuildKit GitHub Actions cache (`type=gha`), scoped per Dockerfile.
+- Postgres keeps its data on tmpfs (2 GiB) with `fsync` off by default. Set `postgres-durable: true` on `nuxt-ci`, `node-ci`, `extra-tests`, `release-image` or `release-demo` (or on the `services` action) for a Docker volume with durable writes.
 - Playwright browsers are cached by the resolved Playwright version. On a cache hit only the OS packages are installed.
 - `nuxt-build-cache: true` caches `node_modules/.cache/nuxt` for Nuxt's `experimental.buildCache`.
 
@@ -96,9 +99,9 @@ Workflows use these internally. They can also be used directly as `boshold/gh-ac
 |---|---|
 | `setup` | pnpm and Node (Bun optional), pnpm store cache, scoped registry auth, install |
 | `run` | Runs a command with multiline `env` and masked `env-secrets` |
-| `services` | Postgres (container or PGDG binaries), Mailpit, docker compose |
+| `services` | Postgres (container on tmpfs unless `postgres-durable: true`, or PGDG binaries), Mailpit, docker compose |
 | `playwright` | Browser install with a version-keyed cache |
-| `image-build` | Buildx build with GHA cache, load or push |
+| `image-build` | Buildx build (job's own Docker) with GHA cache, load or push |
 | `image-smoke` | Boots an image and checks `/api/health` |
 | `prisma-check` | Migration deploy, drift and SQL checks |
 | `supply-chain` | Opt-in `pnpm audit`, Trivy, SBOM (blocking) |

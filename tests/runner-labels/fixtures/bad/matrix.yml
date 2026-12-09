@@ -1,0 +1,8 @@
+jobs:
+  a:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+          - runner: "blacksmith-2vcpu-ubuntu-2404"
+    runs-on: ${{ matrix.runner }}

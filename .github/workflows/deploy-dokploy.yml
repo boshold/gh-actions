@@ -105,7 +105,7 @@ on:
 
 jobs:
   deploy:
-    runs-on: ${{ inputs.runner || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     concurrency:
       group: dokploy-${{ inputs.application-id }}

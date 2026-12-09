@@ -83,6 +83,10 @@ on:
       postgres-version:
         type: string
         default: ""
+      postgres-durable:
+        type: boolean
+        default: false
+        description: Keep Postgres data on a Docker volume with durable writes; false is tmpfs with fsync off
       postgres-user:
         type: string
         default: postgres
@@ -212,6 +216,7 @@ jobs:
       smoke-command: ${{ inputs.smoke-command }}
       smoke-memory: ${{ inputs.smoke-memory }}
       postgres-version: ${{ inputs.postgres-version }}
+      postgres-durable: ${{ inputs.postgres-durable }}
       postgres-user: ${{ inputs.postgres-user }}
       postgres-password: ${{ inputs.postgres-password }}
       postgres-db: ${{ inputs.postgres-db }}
@@ -257,7 +262,7 @@ jobs:
   stop:
     needs: [image, deploy]
     if: ${{ !inputs.dry-run && inputs.stop-after-deploy }}
-    runs-on: ${{ inputs.runner || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

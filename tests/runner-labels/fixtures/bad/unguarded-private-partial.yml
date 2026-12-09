@@ -1,0 +1,4 @@
+jobs:
+  a:
+    # Guard covers ARM64 only; the STANDARD chain after it is unguarded.
+    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER_ARM64) || vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD || 'ubuntu-24.04' }}

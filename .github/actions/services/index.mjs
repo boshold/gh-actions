@@ -11,6 +11,7 @@ const env = {
   POSTGRES_DB: 'postgres-db',
   POSTGRES_PORT: 'postgres-port',
   POSTGRES_EXTRA_DATABASES: 'postgres-extra-databases',
+  POSTGRES_DURABLE: 'postgres-durable',
   MAILPIT_VERSION: 'mailpit-version',
   MAILPIT_SMTP_PORT: 'mailpit-smtp-port',
   MAILPIT_HTTP_PORT: 'mailpit-http-port',

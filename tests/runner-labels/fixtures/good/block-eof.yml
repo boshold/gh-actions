@@ -1,0 +1,4 @@
+jobs:
+  a:
+    runs-on: >-
+      ${{ github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT) || 'ubuntu-24.04' }}

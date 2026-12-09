@@ -51,12 +51,29 @@ if [[ -n "${POSTGRES_VERSION:-}" ]]; then
       pg="ci-postgres-${suffix}"
       state postgres_container "$pg"
       docker rm --force --volumes "$pg" >/dev/null 2>&1 || true
-      docker run -d --name "$pg" \
+      image="postgres:${POSTGRES_VERSION}"
+      storage=()
+      server=()
+      case "${POSTGRES_DURABLE:-false}" in
+        true) ;;
+        false)
+          # Throwaway data: tmpfs on the image's data volume (/var/lib/postgresql/data up to 17,
+          # /var/lib/postgresql from 18 on) and no fsync. A mount on any other path leaves an anonymous volume.
+          docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null
+          mapfile -t volumes < <(docker image inspect --format '{{range $k, $v := .Config.Volumes}}{{println $k}}{{end}}' "$image" | grep . || true)
+          (( ${#volumes[@]} )) || volumes=(/var/lib/postgresql/data)
+          for volume in "${volumes[@]}"; do storage+=(--tmpfs "${volume}:size=2g"); done
+          server=(postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off)
+          ;;
+        *) echo "::error::invalid postgres-durable: ${POSTGRES_DURABLE} (true, false)"; exit 1 ;;
+      esac
+      docker run -d --name "$pg" --pull missing \
+        "${storage[@]}" \
         -p "${POSTGRES_PORT}:5432" \
         -e "POSTGRES_USER=${POSTGRES_USER}" \
         -e "POSTGRES_PASSWORD=${POSTGRES_PASSWORD}" \
         -e "POSTGRES_DB=${POSTGRES_DB}" \
-        "postgres:${POSTGRES_VERSION}" >/dev/null
+        "$image" "${server[@]}" >/dev/null
       # TCP, not the socket: the init phase server listens on the socket only, then restarts
       wait_for "postgres:${POSTGRES_VERSION}" "$pg" \
         docker exec "$pg" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
@@ -100,11 +117,13 @@ if [[ -n "${MAILPIT_VERSION:-}" ]]; then
   mp="ci-mailpit-${suffix}"
   state mailpit_container "$mp"
   docker rm --force --volumes "$mp" >/dev/null 2>&1 || true
-  docker run -d --name "$mp" \
+  # Deliberate tradeoff: --log-driver none saves the log writes of every received mail, at the cost of no
+  # docker logs on failure. Mail content stays readable through the Mailpit API.
+  docker run -d --name "$mp" --pull missing --log-driver none \
     -p "${MAILPIT_SMTP_PORT}:1025" \
     -p "${MAILPIT_HTTP_PORT}:8025" \
     "axllent/mailpit:${MAILPIT_VERSION}" >/dev/null
-  wait_for "mailpit:${MAILPIT_VERSION}" "$mp" curl -fs --max-time 5 "http://127.0.0.1:${MAILPIT_HTTP_PORT}/readyz"
+  wait_for "mailpit:${MAILPIT_VERSION}" "" curl -fs --max-time 5 "http://127.0.0.1:${MAILPIT_HTTP_PORT}/readyz"
   out mailpit-container "$mp"
 fi
 

@@ -59,7 +59,7 @@ on:
       cache:
         type: string
         default: auto
-        description: auto (GitHub cache unless the runner sets CI_LOCAL_CACHE=1) or off
+        description: auto (GitHub cache; with CI_LOCAL_CACHE=1 on the runner the pnpm store and Playwright caches are skipped unless CI_CACHE_SCOPED=1, lint and build caches stay) or off
       env:
         type: string
         default: ""
@@ -99,6 +99,10 @@ on:
         type: string
         default: ""
         description: Starts Postgres for the check, matrix and extra jobs
+      postgres-durable:
+        type: boolean
+        default: false
+        description: Keep Postgres data on a Docker volume with durable writes; false is tmpfs with fsync off
       postgres-user:
         type: string
         default: postgres
@@ -198,7 +202,7 @@ env:
 jobs:
   # Validates inputs and maps auto commands per preset; an explicit empty command disables the step.
   resolve:
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       prepare: ${{ steps.cmd.outputs.prepare }}
@@ -256,7 +260,7 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(inputs.parallel && '["lint","typecheck","test"]' || '["all"]') }}
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.check-timeout-minutes }}
     env:
       PREPARE_CMD: ${{ needs.resolve.outputs.prepare }}
@@ -275,6 +279,7 @@ jobs:
         uses: $/.github/actions/services
         with:
           postgres-version: ${{ inputs.postgres-version }}
+          postgres-durable: ${{ inputs.postgres-durable }}
           postgres-user: ${{ inputs.postgres-user }}
           postgres-password: ${{ inputs.postgres-password }}
           postgres-db: ${{ inputs.postgres-db }}
@@ -313,7 +318,7 @@ jobs:
         shell: bash
         env:
           CACHE: ${{ inputs.cache }}
-        run: echo "enabled=$([[ "$CACHE" != off && "${CI_LOCAL_CACHE:-}" != 1 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: echo "enabled=$([[ "$CACHE" != off ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Restore lint cache
         if: inputs.lint-command != '' && inputs.lint-cache-path != '' && steps.cache.outputs.enabled == 'true' && (matrix.part == 'all' || matrix.part == 'lint')
@@ -451,7 +456,7 @@ jobs:
         matrix.os == 'arm64' && (inputs.runner-arm64 || (github.event.repository.private && vars.CI_RUNNER_ARM64) || 'ubuntu-24.04-arm') ||
         matrix.os == 'macos' && (inputs.runner-macos || (github.event.repository.private && vars.CI_RUNNER_MACOS) || 'macos-latest') ||
         matrix.os == 'windows' && 'windows-latest' ||
-        (inputs.runner-standard || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest')
+        (inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04')
       }}
     timeout-minutes: ${{ inputs.matrix-timeout-minutes }}
     env:
@@ -468,6 +473,7 @@ jobs:
         uses: $/.github/actions/services
         with:
           postgres-version: ${{ inputs.postgres-version }}
+          postgres-durable: ${{ inputs.postgres-durable }}
           postgres-user: ${{ inputs.postgres-user }}
           postgres-password: ${{ inputs.postgres-password }}
           postgres-db: ${{ inputs.postgres-db }}
@@ -541,6 +547,7 @@ jobs:
       cache: ${{ inputs.cache }}
       env: ${{ inputs.env }}
       postgres-version: ${{ inputs.postgres-version }}
+      postgres-durable: ${{ inputs.postgres-durable }}
       postgres-user: ${{ inputs.postgres-user }}
       postgres-password: ${{ inputs.postgres-password }}
       postgres-db: ${{ inputs.postgres-db }}

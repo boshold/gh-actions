@@ -91,6 +91,10 @@ on:
       postgres-version:
         type: string
         default: ""
+      postgres-durable:
+        type: boolean
+        default: false
+        description: Keep Postgres data on a Docker volume with durable writes; false is tmpfs with fsync off
       postgres-user:
         type: string
         default: postgres
@@ -157,7 +161,7 @@ on:
 
 jobs:
   release:
-    runs-on: ${{ inputs.runner || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -207,6 +211,7 @@ jobs:
         uses: $/.github/actions/services
         with:
           postgres-version: ${{ inputs.postgres-version }}
+          postgres-durable: ${{ inputs.postgres-durable }}
           postgres-user: ${{ inputs.postgres-user }}
           postgres-password: ${{ inputs.postgres-password }}
           postgres-db: ${{ inputs.postgres-db }}

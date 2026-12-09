@@ -62,6 +62,10 @@ on:
       postgres-version:
         type: string
         default: ""
+      postgres-durable:
+        type: boolean
+        default: false
+        description: Keep Postgres data on a Docker volume with durable writes; false is tmpfs with fsync off
       postgres-user:
         type: string
         default: postgres
@@ -101,7 +105,7 @@ env:
 
 jobs:
   plan:
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       tests: ${{ steps.plan.outputs.tests }}
@@ -162,10 +166,10 @@ jobs:
         test: ${{ fromJSON(needs.plan.outputs.tests) }}
     runs-on: >-
       ${{
-        matrix.test.runner == 'light' && (inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest') ||
+        matrix.test.runner == 'light' && (inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04') ||
         matrix.test.runner == 'arm64' && (inputs.runner-arm64 || (github.event.repository.private && vars.CI_RUNNER_ARM64) || 'ubuntu-24.04-arm') ||
         matrix.test.runner == 'macos' && (inputs.runner-macos || (github.event.repository.private && vars.CI_RUNNER_MACOS) || 'macos-latest') ||
-        (inputs.runner-standard || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest')
+        (inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04')
       }}
     timeout-minutes: ${{ matrix.test.timeout }}
     env:
@@ -188,6 +192,7 @@ jobs:
         uses: $/.github/actions/services
         with:
           postgres-version: ${{ inputs.postgres-version }}
+          postgres-durable: ${{ inputs.postgres-durable }}
           postgres-user: ${{ inputs.postgres-user }}
           postgres-password: ${{ inputs.postgres-password }}
           postgres-db: ${{ inputs.postgres-db }}

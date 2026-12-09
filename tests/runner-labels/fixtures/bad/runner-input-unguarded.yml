@@ -1,0 +1,5 @@
+jobs:
+  ci:
+    uses: boshold/gh-actions/.github/workflows/nuxt-ci.yml@main
+    with:
+      runner-light: ${{ vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT || 'ubuntu-24.04' }}

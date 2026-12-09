@@ -20,6 +20,11 @@ inputs:
   postgres-extra-databases:
     description: Comma or newline separated extra databases created after startup
     default: ""
+  postgres-durable:
+    description: >-
+      Container mode: false keeps the data on tmpfs (2 GiB) and runs with fsync, synchronous_commit and
+      full_page_writes off; true keeps the image defaults (data on a Docker volume, durable writes)
+    default: "false"
   mailpit-version:
     description: Mailpit image tag, e.g. "v1.30" or "v1.30@sha256:…"; empty skips Mailpit
     default: ""
