@@ -51,6 +51,9 @@ jobs:
           mapfile -t scripts < <(find .github/actions tests -name '*.sh' | sort)
           docker run --rm -v "$PWD:/repo" -w /repo "$SHELLCHECK" -x -P SCRIPTDIR "${scripts[@]}"
 
+      - name: Runner label contract
+        run: tests/runner-labels/check.sh
+
       - name: zizmor
         shell: bash
         run: docker run --rm -v "$PWD:/repo" -w /repo "$ZIZMOR" --offline --min-severity low .

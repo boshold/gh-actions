@@ -276,7 +276,7 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(inputs.parallel && '["lint","typecheck","test"]' || '["all"]') }}
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.check-timeout-minutes }}
     steps:
       - name: Validate inputs
@@ -379,7 +379,7 @@ jobs:
 
   verify:
     if: inputs.stage != 'fast' || (inputs.image-build && inputs.image-on-fast)
-    runs-on: ${{ inputs.runner-standard || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.verify-timeout-minutes }}
     env:
       # false in the fast stage: only the image is built and booted.
@@ -580,7 +580,7 @@ jobs:
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
       && inputs.image-build && inputs.image-push
       && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.verify-timeout-minutes }}
     outputs:
       digest: ${{ needs.verify.outputs.digest }}

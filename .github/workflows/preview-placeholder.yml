@@ -41,7 +41,7 @@ permissions:
 
 jobs:
   image:
-    runs-on: ${{ inputs.runner || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
       contents: read

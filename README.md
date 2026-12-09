@@ -27,12 +27,13 @@ Copy a starting point from [`templates/`](templates) and adjust it.
 Every job picks its runner with the same expression:
 
 ```yaml
-runs-on: ${{ inputs.runner-standard || (github.event.repository.private && vars.CI_RUNNER_STANDARD) || 'ubuntu-latest' }}
+runs-on: ${{ inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04' }}
 ```
 
-- Public repositories always run on GitHub-hosted runners. `CI_RUNNER_*` variables are ignored there, so a public repository can never land on a self-hosted runner.
-- Private repositories use the `CI_RUNNER_LIGHT`, `CI_RUNNER_STANDARD`, `CI_RUNNER_ARM64` and `CI_RUNNER_MACOS` repository or organization variables, and fall back to GitHub-hosted runners when a variable is not set.
-- A `runner-*` input overrides both.
+- Public repositories always run on GitHub-hosted runners. `CI_SELFHOSTED` and `CI_RUNNER_*` variables are ignored there, so a public repository can never land on a self-hosted runner.
+- Private repositories use `CI_SELFHOSTED` (set while the self-hosted pool is up) for Linux jobs, then the `CI_RUNNER_LIGHT`, `CI_RUNNER_STANDARD`, `CI_RUNNER_HEAVY`, `CI_RUNNER_ARM64` and `CI_RUNNER_MACOS` repository or organization variables, and fall back to GitHub-hosted runners when no variable is set. ARM64 and macOS jobs never use `CI_SELFHOSTED`.
+- The last fallback is always a GitHub-hosted label (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest`). The self-test lint fails on a `blacksmith-*` or `selfhosted-*` fallback.
+- A `runner-*` input overrides all of them.
 
 Nothing in this repo decides which runner a private repository should use. That lives elsewhere and only writes the variables.
 
