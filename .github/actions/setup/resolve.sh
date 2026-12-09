@@ -73,11 +73,16 @@ if [[ -n "$pnpm_dir" ]]; then
   echo "$pnpm_dir" >> "$GITHUB_PATH"
 fi
 
-# Persistent store on the runner (the host mounts it). pnpm >= 11 ignores npm_config_* and reads pnpm_config_*;
+# Local store on the runner (the host mounts it; per-job copy or read-only). pnpm >= 11 ignores npm_config_* and reads pnpm_config_*;
 # pnpm 10 reads npm_config_*, but a storeDir in pnpm-workspace.yaml wins over it there.
 if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then
   : "${GITHUB_ENV:=/dev/null}"
   store="${pnpm_config_store_dir:-${npm_config_store_dir:-/data/store/pnpm}}"
+  # A read-only store (trusted, filled by the host) cannot take new packages: use a per-job one.
+  if [[ -d "$store" && ! -w "$store" ]]; then
+    echo "::notice::pnpm store ${store} is read-only, using a per-job store"
+    store="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/pnpm-store"
+  fi
   echo "pnpm store-dir ${store}"
   printf 'pnpm_config_store_dir=%s\nnpm_config_store_dir=%s\n' "$store" "$store" >> "$GITHUB_ENV"
 fi

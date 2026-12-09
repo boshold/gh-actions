@@ -1,7 +1,7 @@
 name: Image build
 description: >-
   Builds a Docker image with buildx and a gha layer cache (on a self-hosted runner with CI_BUILDKIT_HOST:
-  the shared remote BuildKit and its local cache instead). Typical use: build with push false
+  that per-slot BuildKit; pushes on self-hosted runners write but never read the cache). Typical use: build with push false
   (loaded locally), smoke it, then call again with push true (cache hit) to publish. To publish the
   exact bytes that were tested, use push-by-digest, pull and smoke <image>@<digest>, then tag it with
   docker buildx imagetools create.
@@ -56,7 +56,7 @@ inputs:
     description: Build arg APP_VERSION and OCI version label when set
     default: ""
   cache-scope:
-    description: gha cache scope; empty derives from the Dockerfile path (unused with CI_BUILDKIT_HOST)
+    description: gha cache scope; empty derives from the Dockerfile path
     default: ""
   provenance:
     description: min, max or false (attestations only apply when pushing)

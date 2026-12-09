@@ -116,7 +116,7 @@ test('digest push rejects tags and load, but accepts whitespace-only tags', () =
   assert.equal(blank.outputs.outputs, DIGEST_OUTPUTS)
 })
 
-test('gha cache by default, remote BuildKit without gha cache when CI_BUILDKIT_HOST is set', () => {
+test('gha cache by default and with a per-slot remote BuildKit (CI_BUILDKIT_HOST)', () => {
   const hosted = prepare({ CACHE_SCOPE: 'app' })
   assert.equal(hosted.status, 0, hosted.log)
   assert.equal(hosted.outputs['buildkit-host'], '')
@@ -126,10 +126,23 @@ test('gha cache by default, remote BuildKit without gha cache when CI_BUILDKIT_H
   const remote = prepare({ CACHE_SCOPE: 'app', CI_BUILDKIT_HOST: 'tcp://10.250.0.11:1234' })
   assert.equal(remote.status, 0, remote.log)
   assert.equal(remote.outputs['buildkit-host'], 'tcp://10.250.0.11:1234')
-  assert.equal(remote.outputs['cache-from'], '')
-  assert.equal(remote.outputs['cache-to'], '')
+  assert.equal(remote.outputs['cache-from'], 'type=gha,scope=app')
+  assert.equal(remote.outputs['cache-to'], 'type=gha,mode=max,scope=app')
 
   const invalid = prepare({ CI_BUILDKIT_HOST: '10.250.0.11:1234' })
   assert.equal(invalid.status, 1)
   assert.match(invalid.log, /::error::invalid CI_BUILDKIT_HOST/)
+})
+
+test('push on a self-hosted runner (CI_LOCAL_CACHE=1) writes the cache but never reads it', () => {
+  const selfPush = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1', PUSH: 'true', IMAGE: 'ghcr.io/o/app', TAGS: 'v1' })
+  assert.equal(selfPush.status, 0, selfPush.log)
+  assert.equal(selfPush.outputs['cache-from'], '')
+  assert.equal(selfPush.outputs['cache-to'], 'type=gha,mode=max,scope=app')
+
+  const selfLoad = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1' })
+  assert.equal(selfLoad.outputs['cache-from'], 'type=gha,scope=app')
+
+  const hostedPush = prepare({ CACHE_SCOPE: 'app', PUSH: 'true', IMAGE: 'ghcr.io/o/app', TAGS: 'v1' })
+  assert.equal(hostedPush.outputs['cache-from'], 'type=gha,scope=app')
 })

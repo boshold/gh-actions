@@ -77,18 +77,24 @@ scope="${CACHE_SCOPE:-$dockerfile}"
 scope="$(printf '%s' "$scope" | tr -c 'A-Za-z0-9_.-' '-')"
 out cache-scope "$scope"
 
-# Shared BuildKit of a self-hosted runner (CI_BUILDKIT_HOST in the runner env): its local cache replaces the gha cache.
+# BuildKit of a self-hosted runner (CI_BUILDKIT_HOST in the runner env, per slot): it starts empty, so
+# the gha cache (the runner's local cache server) stays on. Without it buildx runs in the job's own dind.
 if [[ -n "${CI_BUILDKIT_HOST:-}" ]]; then
   [[ "$CI_BUILDKIT_HOST" =~ ^(tcp|unix)://.+ ]] || { echo "::error::invalid CI_BUILDKIT_HOST: ${CI_BUILDKIT_HOST} (tcp:// or unix://)"; exit 1; }
   echo "remote BuildKit ${CI_BUILDKIT_HOST}"
   out buildkit-host "$CI_BUILDKIT_HOST"
-  out cache-from ""
-  out cache-to ""
 else
   out buildkit-host ""
-  out cache-from "type=gha,scope=${scope}"
-  out cache-to "type=gha,mode=max,scope=${scope}"
 fi
+# The self-hosted cache server scopes entries by repository only, not by ref: a PR job could seed what
+# a release reads. Pushes on such runners (CI_LOCAL_CACHE=1) write the cache but never read it.
+if [[ "$pushing" == true && "${CI_LOCAL_CACHE:-}" == "1" ]]; then
+  echo "push on a self-hosted runner: cache-from off (cache is repo-scoped, not ref-scoped)"
+  out cache-from ""
+else
+  out cache-from "type=gha,scope=${scope}"
+fi
+out cache-to "type=gha,mode=max,scope=${scope}"
 
 case "${PROVENANCE:-min}" in
   min|max) provenance="mode=${PROVENANCE:-min}" ;;

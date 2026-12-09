@@ -1,5 +1,5 @@
 name: Playwright
-description: Installs Playwright browsers with a cache keyed on the resolved Playwright version. Under CI_LOCAL_CACHE=1 browsers go to PLAYWRIGHT_BROWSERS_PATH without the cache or host deps.
+description: Installs Playwright browsers with a cache keyed on the resolved Playwright version. Under CI_LOCAL_CACHE=1 browsers go to PLAYWRIGHT_BROWSERS_PATH without the cache or host deps; browsers baked into the runner image (CI_PLAYWRIGHT_BAKED_PATH) are used as is when the version matches.
 
 inputs:
   working-directory:
@@ -44,6 +44,7 @@ runs:
         key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.browsers-key }}
 
     - name: Install browsers
+      if: steps.resolve.outputs.install == 'true' || inputs.install-command != ''
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
