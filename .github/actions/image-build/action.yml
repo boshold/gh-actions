@@ -1,7 +1,8 @@
 name: Image build
 description: >-
-  Builds a Docker image with buildx and a gha layer cache (on a self-hosted runner with CI_BUILDKIT_HOST:
-  that per-slot BuildKit; pushes on self-hosted runners write but never read the cache). Typical use: build with push false
+  Builds a Docker image with buildx (docker-container builder in the job's own Docker; on self-hosted
+  runners that is the job's fresh dind) and a gha layer cache (pushes on self-hosted runners write but
+  never read the cache). Typical use: build with push false
   (loaded locally), smoke it, then call again with push true (cache hit) to publish. To publish the
   exact bytes that were tested, use push-by-digest, pull and smoke <image>@<digest>, then tag it with
   docker buildx imagetools create.
@@ -97,14 +98,7 @@ runs:
         SBOM: ${{ inputs.sbom }}
       run: bash "$GITHUB_ACTION_PATH/prepare.sh"
 
-    - if: steps.prepare.outputs.buildkit-host == ''
-      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-    - if: steps.prepare.outputs.buildkit-host != ''
-      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      with:
-        driver: remote
-        endpoint: ${{ steps.prepare.outputs.buildkit-host }}
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
     - if: inputs.push == 'true' || inputs.push-by-digest == 'true' || inputs.registry-password != ''
       uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
