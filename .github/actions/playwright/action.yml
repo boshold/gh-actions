@@ -1,5 +1,5 @@
 name: Playwright
-description: Installs Playwright browsers with a cache keyed on the resolved Playwright version.
+description: Installs Playwright browsers with a cache keyed on the resolved Playwright version. Under CI_LOCAL_CACHE=1 browsers go to PLAYWRIGHT_BROWSERS_PATH without the cache or host deps.
 
 inputs:
   working-directory:
@@ -51,10 +51,13 @@ runs:
         CMD: ${{ inputs.install-command }}
         BROWSERS: ${{ inputs.browsers }}
         CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        WITH_DEPS: ${{ steps.resolve.outputs.with-deps }}
       run: |
         set -euo pipefail
         if [[ -n "$CMD" ]]; then
           bash -euo pipefail -c "$CMD"
+        elif [[ "$WITH_DEPS" == false ]]; then
+          bash -euo pipefail -c "$CLI install $BROWSERS"
         elif [[ "$CACHE_HIT" == true ]]; then
           bash -euo pipefail -c "$CLI install-deps $BROWSERS"
         else

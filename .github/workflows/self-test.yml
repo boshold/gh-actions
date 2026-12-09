@@ -67,6 +67,11 @@ jobs:
       - name: Unit tests
         run: node --test 'tests/**/*.test.mjs'
 
+      - name: Action resolve tests
+        run: |
+          tests/setup/run.sh
+          tests/playwright/run.sh
+
   image-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10

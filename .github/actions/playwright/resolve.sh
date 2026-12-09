@@ -32,6 +32,9 @@ done
 key="$(printf '%s\n' "${browsers[@]}" | sort -u | paste -sd- -)"
 out browsers-key "$key"
 
+# Runner images that set CI_LOCAL_CACHE=1 bake the browser host libraries; installing them needs root.
+if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then out with-deps false; else out with-deps true; fi
+
 case "${CACHE:-auto}" in
   auto) if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then out cache false; else out cache true; fi ;;
   off) out cache false ;;

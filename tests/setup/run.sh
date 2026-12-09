@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Branch tests for .github/actions/setup/resolve.sh (pnpm source, store-dir). Run: tests/setup/run.sh
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RESOLVE="$HERE/../../.github/actions/setup/resolve.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+# Fake runner image: /opt/pnpm/<version>/pnpm
+OPT="$TMP/opt-pnpm"
+for v in 10.31.0 11.3.0 11.24.0 12.23.0; do
+  mkdir -p "$OPT/$v"; printf '#!/bin/sh\necho %s\n' "$v" > "$OPT/$v/pnpm"; chmod +x "$OPT/$v/pnpm"
+done
+mkdir -p "$OPT/13.0.0"; touch "$OPT/13.0.0/pnpm" # not executable: ignored
+
+pass=0; failed=0
+
+# run <packageManager|""> [VAR=value ...]: resolve.sh in a fresh repo; sets OUT, GPATH, GENV
+run() {
+  local pm="$1" repo
+  shift
+  repo="$(mktemp -d -p "$TMP")"
+  if [[ -n "$pm" ]]; then
+    printf '{"name":"x","packageManager":"%s"}\n' "$pm" > "$repo/package.json"
+  else
+    printf '{"name":"x"}\n' > "$repo/package.json"
+  fi
+  : > "$repo/.out"; : > "$repo/.path"; : > "$repo/.env"
+  (cd "$repo" && env -i PATH="$PATH" HOME="$HOME" OWNER=boshold PNPM_OPT_DIR="$OPT" \
+    GITHUB_OUTPUT="$repo/.out" GITHUB_PATH="$repo/.path" GITHUB_ENV="$repo/.env" "$@" \
+    bash "$RESOLVE" >/dev/null)
+  OUT="$(cat "$repo/.out")"; GPATH="$(cat "$repo/.path")"; GENV="$(cat "$repo/.env")"
+}
+
+check() {
+  local name="$1" got="$2" want="$3"
+  if [[ "$got" == "$want" ]]; then
+    echo "ok   $name"; pass=$((pass + 1))
+  else
+    echo "FAIL $name"; echo "       got:  $got"; echo "       want: $want"; failed=$((failed + 1))
+  fi
+}
+mode() { grep '^pnpm-mode=' <<< "$OUT" | cut -d= -f2-; }
+
+# Hosted: no /opt/pnpm, no CI_LOCAL_CACHE. action-setup, nothing on PATH or in env.
+run "pnpm@11.3.0" PNPM_OPT_DIR="$TMP/missing"
+check "hosted: action-setup" "$(mode)" action
+check "hosted: PATH untouched" "$GPATH" ""
+check "hosted: env untouched" "$GENV" ""
+check "hosted: node cache on" "$(grep '^node-cache=' <<< "$OUT")" "node-cache=pnpm"
+check "hosted: package-json" "$(grep '^package-json=' <<< "$OUT")" "package-json=package.json"
+
+# Exact pre-baked version (with and without the integrity suffix)
+run "pnpm@11.3.0+sha512.abc" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home
+check "opt: pre-baked 11" "$(mode)" opt
+check "opt: PATH" "$GPATH" "$OPT/11.3.0"
+run "pnpm@10.31.0" CI_LOCAL_CACHE=1
+check "opt: pre-baked 10" "$(mode)" opt
+check "opt: pnpm 10 PATH" "$GPATH" "$OPT/10.31.0"
+
+# pnpm >= 11 not pre-baked: newest pre-baked >= 11 switches to it via PNPM_HOME
+run "pnpm@11.99.0" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home
+check "self: missing 11" "$(mode)" self
+check "self: newest executable >= 11" "$GPATH" "$OPT/12.23.0"
+run "pnpm@11.99.0" CI_LOCAL_CACHE=1
+check "self needs PNPM_HOME" "$(mode)" action
+
+# pnpm 10 not pre-baked: action-setup
+run "pnpm@10.99.0" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home
+check "pnpm 10 missing: action-setup" "$(mode)" action
+check "pnpm 10 missing: PATH untouched" "$GPATH" ""
+
+# Explicit pnpm-version input
+run "pnpm@11.99.0" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home PNPM_VERSION=11.24.0
+check "input: exact pre-baked" "$GPATH" "$OPT/11.24.0"
+run "" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home PNPM_VERSION=11.99.0
+check "input: missing exact -> action-setup" "$(mode)" action
+run "" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home PNPM_VERSION=11
+check "input: range -> action-setup" "$(mode)" action
+run "" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home
+check "no packageManager -> action-setup" "$(mode)" action
+
+# Store dir under CI_LOCAL_CACHE=1
+run "pnpm@11.3.0" CI_LOCAL_CACHE=1
+check "store: default" "$GENV" $'pnpm_config_store_dir=/data/store/pnpm\nnpm_config_store_dir=/data/store/pnpm'
+check "store: node cache off" "$(grep '^node-cache=' <<< "$OUT")" "node-cache="
+run "pnpm@11.3.0" CI_LOCAL_CACHE=1 pnpm_config_store_dir=/srv/store
+check "store: from env" "$GENV" $'pnpm_config_store_dir=/srv/store\nnpm_config_store_dir=/srv/store'
+
+echo "$pass passed, $failed failed"
+((failed == 0))

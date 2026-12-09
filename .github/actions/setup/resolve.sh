@@ -35,6 +35,49 @@ fi
 package_json=package.json
 [[ -f "$(rel package.json)" ]] && grep -q '"packageManager"' "$(rel package.json)" && package_json="$(rel package.json)"
 out package-json "$package_json"
+
+# pnpm: pnpm/action-setup, unless the runner image ships it (/opt/pnpm/<version>/pnpm).
+# opt: the exact version is pre-baked. self: a pre-baked pnpm >= 11 downloads the pinned version into PNPM_HOME.
+pnpm_version="${PNPM_VERSION:-}"
+from_package_json=false
+if [[ -z "$pnpm_version" && -f "$package_json" ]]; then
+  pnpm_version="$(sed -nE 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@([^"+]+).*/\1/p' "$package_json" | head -1)"
+  from_package_json=true
+fi
+pnpm_mode=action
+pnpm_dir=""
+opt="${PNPM_OPT_DIR:-/opt/pnpm}"
+if [[ "$pnpm_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -d "$opt" ]]; then
+  if [[ -x "$opt/$pnpm_version/pnpm" ]]; then
+    pnpm_mode=opt
+    pnpm_dir="$opt/$pnpm_version"
+  elif [[ "$from_package_json" == true && "${pnpm_version%%.*}" -ge 11 && -n "${PNPM_HOME:-}" ]]; then
+    newest="$(find "$opt" -mindepth 2 -maxdepth 2 -name pnpm -perm -u+x -printf '%h\n' 2>/dev/null \
+      | sed 's#.*/##' | grep -E '^(1[1-9]|[2-9][0-9])\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+    if [[ -n "$newest" ]]; then
+      pnpm_mode=self
+      pnpm_dir="$opt/$newest"
+    fi
+  fi
+fi
+out pnpm-mode "$pnpm_mode"
+case "$pnpm_mode" in
+  opt) echo "pnpm ${pnpm_version} from ${pnpm_dir}" ;;
+  self) echo "pnpm ${pnpm_version} via ${pnpm_dir}/pnpm (downloads into ${PNPM_HOME})" ;;
+esac
+if [[ -n "$pnpm_dir" ]]; then
+  : "${GITHUB_PATH:=/dev/null}"
+  echo "$pnpm_dir" >> "$GITHUB_PATH"
+fi
+
+# Persistent store on the runner (the host mounts it); pnpm 10 reads npm_config_*, pnpm >= 11 pnpm_config_*.
+if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then
+  : "${GITHUB_ENV:=/dev/null}"
+  store="${pnpm_config_store_dir:-${npm_config_store_dir:-/data/store/pnpm}}"
+  echo "pnpm store-dir ${store}"
+  printf 'pnpm_config_store_dir=%s\nnpm_config_store_dir=%s\n' "$store" "$store" >> "$GITHUB_ENV"
+fi
+
 lockfile=""
 if [[ -f "$(rel pnpm-lock.yaml)" ]]; then lockfile="$(rel pnpm-lock.yaml)"
 elif [[ -f pnpm-lock.yaml ]]; then lockfile=pnpm-lock.yaml; fi
