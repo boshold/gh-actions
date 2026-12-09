@@ -55,11 +55,14 @@ test('main records started services and post removes them', () => {
   assert.equal(main.status, 0, main.stdout + main.stderr)
   assert.deepEqual(calls(box.log), [
     ['docker', 'rm', '--force', '--volumes', 'ci-postgres-run-1'],
-    ['docker', 'run', '-d', '--name', 'ci-postgres-run-1', '-p', '5432:5432',
-      '-e', 'POSTGRES_USER=u', '-e', 'POSTGRES_PASSWORD=p w', '-e', 'POSTGRES_DB=db', 'postgres:18'],
+    ['docker', 'image', 'inspect', 'postgres:18'],
+    ['docker', 'image', 'inspect', '--format', '{{range $k, $v := .Config.Volumes}}{{println $k}}{{end}}', 'postgres:18'],
+    ['docker', 'run', '-d', '--name', 'ci-postgres-run-1', '--pull', 'missing', '--tmpfs', '/var/lib/postgresql/data:size=2g', '-p', '5432:5432',
+      '-e', 'POSTGRES_USER=u', '-e', 'POSTGRES_PASSWORD=p w', '-e', 'POSTGRES_DB=db', 'postgres:18',
+      'postgres', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'],
     ['docker', 'exec', 'ci-postgres-run-1', 'pg_isready', '-h', '127.0.0.1', '-U', 'u', '-d', 'db'],
     ['docker', 'rm', '--force', '--volumes', 'ci-mailpit-run-1'],
-    ['docker', 'run', '-d', '--name', 'ci-mailpit-run-1', '-p', '1025:1025', '-p', '8025:8025', 'axllent/mailpit:v1.30'],
+    ['docker', 'run', '-d', '--name', 'ci-mailpit-run-1', '--pull', 'missing', '--log-driver', 'none', '-p', '1025:1025', '-p', '8025:8025', 'axllent/mailpit:v1.30'],
     ['curl', '-fs', '--max-time', '5', 'http://127.0.0.1:8025/readyz'],
     ['docker', 'compose', '-p', 'ci-run-1', '-f', compose, 'down', '--volumes', '--remove-orphans'],
     ['docker', 'compose', '-p', 'ci-run-1', '-f', compose, 'up', '-d', '--wait', '--wait-timeout', '5'],
@@ -121,4 +124,44 @@ test('database-url percent-encodes UTF-8 bytes under a UTF-8 locale', () => {
   })
   assert.equal(main.status, 0, main.stdout + main.stderr)
   assert.match(readFileSync(files.GITHUB_OUTPUT, 'utf8'), /^database-url=postgresql:\/\/%C3%BC:p%C3%A4ss@127\.0\.0\.1:5432\/db$/m)
+})
+
+test('postgres tmpfs follows the image data volumes and pulls a missing image first', () => {
+  const box = sandbox()
+  // Fake docker: the first inspect fails (image missing), the volume inspect prints the pg 18 volume
+  const fake = join(box.dir, 'bin', 'docker')
+  const record = readFileSync(fake, 'utf8').split('\n')[1]
+  writeFileSync(fake, `#!/usr/bin/env bash
+${record}
+[[ "$*" == "image inspect postgres:18" ]] && exit 1
+[[ "$1 $2 $3" == "image inspect --format" ]] && printf '/var/lib/postgresql\\n'
+exit 0
+`)
+  const files = { GITHUB_OUTPUT: join(box.dir, 'out'), GITHUB_STATE: join(box.dir, 'state') }
+  const main = node('index.mjs', { ...files, PATH: box.path, 'INPUT_POSTGRES-VERSION': '18', 'INPUT_POSTGRES-PORT': '5432', 'INPUT_POSTGRES-USER': 'u', 'INPUT_POSTGRES-DB': 'db', 'INPUT_WAIT-SECONDS': '5', 'INPUT_NAME-SUFFIX': 'v' })
+  assert.equal(main.status, 0, main.stdout + main.stderr)
+  const run = calls(box.log).filter(call => call[1] === 'pull' || call[1] === 'run')
+  assert.deepEqual(run[0], ['docker', 'pull', '--quiet', 'postgres:18'])
+  assert.deepEqual(run[1].slice(0, 8), ['docker', 'run', '-d', '--name', 'ci-postgres-v', '--pull', 'missing', '--tmpfs'])
+  assert.equal(run[1][8], '/var/lib/postgresql:size=2g')
+})
+
+test('postgres-durable true keeps the image defaults', () => {
+  const box = sandbox()
+  const files = { GITHUB_OUTPUT: join(box.dir, 'out'), GITHUB_STATE: join(box.dir, 'state') }
+  const main = node('index.mjs', { ...files, PATH: box.path, 'INPUT_POSTGRES-VERSION': '17', 'INPUT_POSTGRES-DURABLE': 'true', 'INPUT_POSTGRES-PORT': '5432', 'INPUT_POSTGRES-USER': 'u', 'INPUT_POSTGRES-PASSWORD': 'p', 'INPUT_POSTGRES-DB': 'db', 'INPUT_WAIT-SECONDS': '5', 'INPUT_NAME-SUFFIX': 'd' })
+  assert.equal(main.status, 0, main.stdout + main.stderr)
+  assert.deepEqual(calls(box.log).slice(0, 2), [
+    ['docker', 'rm', '--force', '--volumes', 'ci-postgres-d'],
+    ['docker', 'run', '-d', '--name', 'ci-postgres-d', '--pull', 'missing', '-p', '5432:5432',
+      '-e', 'POSTGRES_USER=u', '-e', 'POSTGRES_PASSWORD=p', '-e', 'POSTGRES_DB=db', 'postgres:17'],
+  ])
+})
+
+test('postgres-durable rejects other values', () => {
+  const box = sandbox()
+  const files = { GITHUB_OUTPUT: join(box.dir, 'out'), GITHUB_STATE: join(box.dir, 'state') }
+  const main = node('index.mjs', { ...files, PATH: box.path, 'INPUT_POSTGRES-VERSION': '18', 'INPUT_POSTGRES-DURABLE': 'yes', 'INPUT_POSTGRES-PORT': '5432', 'INPUT_NAME-SUFFIX': 'e' })
+  assert.equal(main.status, 1)
+  assert.match(main.stdout, /::error::invalid postgres-durable: yes/)
 })

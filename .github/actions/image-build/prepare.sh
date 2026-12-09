@@ -77,6 +77,19 @@ scope="${CACHE_SCOPE:-$dockerfile}"
 scope="$(printf '%s' "$scope" | tr -c 'A-Za-z0-9_.-' '-')"
 out cache-scope "$scope"
 
+# Shared BuildKit of a self-hosted runner (CI_BUILDKIT_HOST in the runner env): its local cache replaces the gha cache.
+if [[ -n "${CI_BUILDKIT_HOST:-}" ]]; then
+  [[ "$CI_BUILDKIT_HOST" =~ ^(tcp|unix)://.+ ]] || { echo "::error::invalid CI_BUILDKIT_HOST: ${CI_BUILDKIT_HOST} (tcp:// or unix://)"; exit 1; }
+  echo "remote BuildKit ${CI_BUILDKIT_HOST}"
+  out buildkit-host "$CI_BUILDKIT_HOST"
+  out cache-from ""
+  out cache-to ""
+else
+  out buildkit-host ""
+  out cache-from "type=gha,scope=${scope}"
+  out cache-to "type=gha,mode=max,scope=${scope}"
+fi
+
 case "${PROVENANCE:-min}" in
   min|max) provenance="mode=${PROVENANCE:-min}" ;;
   false) provenance=false ;;

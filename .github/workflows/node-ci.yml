@@ -59,7 +59,7 @@ on:
       cache:
         type: string
         default: auto
-        description: auto (GitHub cache unless the runner sets CI_LOCAL_CACHE=1) or off
+        description: auto (GitHub cache; with CI_LOCAL_CACHE=1 on the runner the pnpm store and Playwright caches are skipped, lint and build caches stay) or off
       env:
         type: string
         default: ""
@@ -313,7 +313,7 @@ jobs:
         shell: bash
         env:
           CACHE: ${{ inputs.cache }}
-        run: echo "enabled=$([[ "$CACHE" != off && "${CI_LOCAL_CACHE:-}" != 1 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: echo "enabled=$([[ "$CACHE" != off ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Restore lint cache
         if: inputs.lint-command != '' && inputs.lint-cache-path != '' && steps.cache.outputs.enabled == 'true' && (matrix.part == 'all' || matrix.part == 'lint')

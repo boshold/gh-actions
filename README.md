@@ -37,7 +37,7 @@ runs-on: ${{ inputs.runner-standard || (github.event.repository.private && (vars
 
 Nothing in this repo decides which runner a private repository should use. That lives elsewhere and only writes the variables.
 
-Self-hosted runners need runner version 2.336.0 or newer, because the workflows load their own actions with `uses: $/...` (see [Development](#development)). Set `CI_LOCAL_CACHE=1` in the runner environment when the runner keeps a persistent pnpm store; the GitHub cache is then skipped. With `CI_LOCAL_CACHE=1`, `setup` installs into `pnpm_config_store_dir` (default `/data/store/pnpm`; it writes both `pnpm_config_store_dir` and `npm_config_store_dir`, because pnpm >= 11 ignores `npm_config_*`. pnpm 10 reads `npm_config_store_dir`, but a `storeDir` in `pnpm-workspace.yaml` wins over it) and `playwright` installs browsers into `PLAYWRIGHT_BROWSERS_PATH` without `--with-deps`, so the image must ship the browser host libraries. When the image ships pnpm under `/opt/pnpm/<version>/pnpm`, `setup` uses it instead of `pnpm/action-setup`; for a missing pnpm >= 11 version pinned in the working directory's own `package.json`, the newest shipped pnpm >= 11 downloads the pinned one into `PNPM_HOME`. A pin inherited from the repository root uses `pnpm/action-setup`.
+Self-hosted runners need runner version 2.336.0 or newer, because the workflows load their own actions with `uses: $/...` (see [Development](#development)). Set `CI_LOCAL_CACHE=1` in the runner environment when the runner keeps a persistent pnpm store; the pnpm store and Playwright GitHub caches are then skipped. Lint and Nuxt build caches stay on, so point `ACTIONS_RESULTS_URL` at a local cache server. Set `CI_BUILDKIT_HOST` (`tcp://host:port`) to build images on a shared remote BuildKit; `image-build` then skips the `type=gha` cache. With `CI_LOCAL_CACHE=1`, `setup` installs into `pnpm_config_store_dir` (default `/data/store/pnpm`; it writes both `pnpm_config_store_dir` and `npm_config_store_dir`, because pnpm >= 11 ignores `npm_config_*`. pnpm 10 reads `npm_config_store_dir`, but a `storeDir` in `pnpm-workspace.yaml` wins over it) and `playwright` installs browsers into `PLAYWRIGHT_BROWSERS_PATH` without `--with-deps`, so the image must ship the browser host libraries. When the image ships pnpm under `/opt/pnpm/<version>/pnpm`, `setup` uses it instead of `pnpm/action-setup`; for a missing pnpm >= 11 version pinned in the working directory's own `package.json`, the newest shipped pnpm >= 11 downloads the pinned one into `PNPM_HOME`. A pin inherited from the repository root uses `pnpm/action-setup`.
 
 ## CI stages
 
@@ -70,7 +70,8 @@ What keeps the fast stage fast:
 
 - One install per job, Nuxt prepared once. ESLint cache restored. `NUXT_TELEMETRY_DISABLED=1`.
 - Services start only in the `verify` job, once. The image is built in the same job, so the database and Mailpit are not started twice.
-- Docker builds use the BuildKit GitHub Actions cache (`type=gha`), scoped per Dockerfile.
+- Docker builds use the BuildKit GitHub Actions cache (`type=gha`), scoped per Dockerfile, or the remote BuildKit's own cache with `CI_BUILDKIT_HOST`.
+- Postgres keeps its data on tmpfs with `fsync` off (`postgres-durable: false`, the default).
 - Playwright browsers are cached by the resolved Playwright version. On a cache hit only the OS packages are installed.
 - `nuxt-build-cache: true` caches `node_modules/.cache/nuxt` for Nuxt's `experimental.buildCache`.
 
@@ -97,9 +98,9 @@ Workflows use these internally. They can also be used directly as `boshold/gh-ac
 |---|---|
 | `setup` | pnpm and Node (Bun optional), pnpm store cache, scoped registry auth, install |
 | `run` | Runs a command with multiline `env` and masked `env-secrets` |
-| `services` | Postgres (container or PGDG binaries), Mailpit, docker compose |
+| `services` | Postgres (container on tmpfs unless `postgres-durable: true`, or PGDG binaries), Mailpit, docker compose |
 | `playwright` | Browser install with a version-keyed cache |
-| `image-build` | Buildx build with GHA cache, load or push |
+| `image-build` | Buildx build with GHA cache (or remote BuildKit via `CI_BUILDKIT_HOST`), load or push |
 | `image-smoke` | Boots an image and checks `/api/health` |
 | `prisma-check` | Migration deploy, drift and SQL checks |
 | `supply-chain` | Opt-in `pnpm audit`, Trivy, SBOM (blocking) |
