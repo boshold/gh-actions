@@ -51,7 +51,10 @@ if [[ "$pnpm_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -d "$opt" ]]; then
   if [[ -x "$opt/$pnpm_version/pnpm" ]]; then
     pnpm_mode=opt
     pnpm_dir="$opt/$pnpm_version"
-  elif [[ "$from_package_json" == true && "${pnpm_version%%.*}" -ge 11 && -n "${PNPM_HOME:-}" ]]; then
+  # Only for the working-directory's own pin: pnpm in a subdirectory does not see a root packageManager
+  # unless it is a workspace member, so it would run the newest pre-baked version instead.
+  elif [[ "$from_package_json" == true && "$package_json" == "$(rel package.json)" \
+    && "${pnpm_version%%.*}" -ge 11 && -n "${PNPM_HOME:-}" ]]; then
     newest="$(find "$opt" -mindepth 2 -maxdepth 2 -name pnpm -perm -u+x -printf '%h\n' 2>/dev/null \
       | sed 's#.*/##' | grep -E '^(1[1-9]|[2-9][0-9])\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
     if [[ -n "$newest" ]]; then
@@ -70,7 +73,8 @@ if [[ -n "$pnpm_dir" ]]; then
   echo "$pnpm_dir" >> "$GITHUB_PATH"
 fi
 
-# Persistent store on the runner (the host mounts it); pnpm 10 reads npm_config_*, pnpm >= 11 pnpm_config_*.
+# Persistent store on the runner (the host mounts it). pnpm >= 11 ignores npm_config_* and reads pnpm_config_*;
+# pnpm 10 reads npm_config_*, but a storeDir in pnpm-workspace.yaml wins over it there.
 if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then
   : "${GITHUB_ENV:=/dev/null}"
   store="${pnpm_config_store_dir:-${npm_config_store_dir:-/data/store/pnpm}}"

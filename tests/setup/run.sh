@@ -26,6 +26,10 @@ run() {
   else
     printf '{"name":"x"}\n' > "$repo/package.json"
   fi
+  # Subdirectories for WORKDIR: app without a pin, pinned with the same pin as the root
+  mkdir -p "$repo/app" "$repo/pinned"
+  printf '{"name":"app"}\n' > "$repo/app/package.json"
+  cp "$repo/package.json" "$repo/pinned/package.json"
   : > "$repo/.out"; : > "$repo/.path"; : > "$repo/.env"
   (cd "$repo" && env -i PATH="$PATH" HOME="$HOME" OWNER=boshold PNPM_OPT_DIR="$OPT" \
     GITHUB_OUTPUT="$repo/.out" GITHUB_PATH="$repo/.path" GITHUB_ENV="$repo/.env" "$@" \
@@ -65,6 +69,16 @@ check "self: missing 11" "$(mode)" self
 check "self: newest executable >= 11" "$GPATH" "$OPT/12.23.0"
 run "pnpm@11.99.0" CI_LOCAL_CACHE=1
 check "self needs PNPM_HOME" "$(mode)" action
+
+# Root pin seen from a working-directory without its own: pnpm there ignores the root pin, so no self mode
+run "pnpm@11.99.0" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home WORKDIR=app
+check "self: root pin from subdir -> action-setup" "$(mode)" action
+check "self: root pin from subdir, package-json" "$(grep '^package-json=' <<< "$OUT")" "package-json=package.json"
+check "self: root pin from subdir, PATH untouched" "$GPATH" ""
+run "pnpm@11.99.0" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home WORKDIR=pinned
+check "self: subdir with own pin" "$(mode)" self
+run "pnpm@11.3.0" CI_LOCAL_CACHE=1 WORKDIR=app
+check "opt: root pin from subdir" "$GPATH" "$OPT/11.3.0"
 
 # pnpm 10 not pre-baked: action-setup
 run "pnpm@10.99.0" CI_LOCAL_CACHE=1 PNPM_HOME=/data/store/pnpm-home
