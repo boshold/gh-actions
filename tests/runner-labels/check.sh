@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Runner label contract lint. Run: tests/runner-labels/check.sh [workflow files...] (default: .github/workflows/*.yml, templates/**/*.yml).
 # - The last fallback of every `||` chain must be a GitHub-hosted label, never blacksmith-* or selfhosted-*.
-#   Only exception, for jobs that require self-hosted: exactly `${{ vars.CI_SELFHOSTED || 'selfhosted-linux' }}`.
+#   Only exception, for jobs that require self-hosted: exactly
+#   `${{ github.event.repository.private && vars.CI_SELFHOSTED || 'selfhosted-linux' }}`.
 # - Every CI_RUNNER_{LIGHT,STANDARD,HEAVY} must be preceded by `vars.CI_SELFHOSTED ||`, and
 #   `vars.CI_SELFHOSTED ||` may only precede those tiers (never ARM64, MACOS or a literal).
+# - Every vars.CI_SELFHOSTED and vars.CI_RUNNER_* must sit inside a `github.event.repository.private &&`
+#   guard: directly after it, or inside the parenthesized group that follows it.
 # `runs-on: ${{ matrix.<key> }}` lints the `<key>:` values of the same file.
 set -euo pipefail
 
@@ -35,6 +38,35 @@ extract() {
   ' "$@"
 }
 
+# Prints the number of vars.CI_SELFHOSTED / vars.CI_RUNNER_* references outside a private guard.
+unguarded() {
+  awk -v s="${1,,}" 'BEGIN {
+    n = length(s); ng = 0
+    guard = "github\\.event\\.repository\\.private[[:space:]]*&&[[:space:]]*"
+    rest = s; off = 0
+    while (match(rest, guard)) {
+      start = off + RSTART + RLENGTH; i = start
+      if (substr(s, i, 1) == "(") {
+        depth = 0
+        for (; i <= n; i++) { c = substr(s, i, 1); if (c == "(") depth++; else if (c == ")") { depth--; if (depth == 0) break } }
+      } else {
+        while (i <= n && substr(s, i, 1) !~ /[[:space:]|)&]/) i++
+        i--
+      }
+      gs[++ng] = start; ge[ng] = i
+      off = off + RSTART + RLENGTH - 1; rest = substr(s, off + 1)
+    }
+    bad = 0; rest = s; off = 0
+    while (match(rest, /vars\.ci_(selfhosted|runner_[a-z0-9_]+)/)) {
+      pos = off + RSTART; ok = 0
+      for (k = 1; k <= ng; k++) if (pos >= gs[k] && pos <= ge[k]) ok = 1
+      if (!ok) bad++
+      off = off + RSTART + RLENGTH - 1; rest = substr(s, off + 1)
+    }
+    print bad
+  }'
+}
+
 failed=0
 error() { echo "::error file=$1,line=$2::$3"; failed=1; }
 
@@ -42,7 +74,7 @@ error() { echo "::error file=$1,line=$2::$3"; failed=1; }
 lint() {
   local file="$1" line="$2" value="$3" labels label tiers guarded selfhosted
   # Requires self-hosted (queues while the pool is down); expression contexts are case-insensitive.
-  local required="^\\$\\{\\{[[:space:]]*vars\\.ci_selfhosted[[:space:]]*\\|\\|[[:space:]]*'selfhosted-linux'[[:space:]]*\\}\\}([[:space:]]+#.*)?$"
+  local required="^\\$\\{\\{[[:space:]]*github\\.event\\.repository\\.private[[:space:]]*&&[[:space:]]*vars\\.ci_selfhosted[[:space:]]*\\|\\|[[:space:]]*'selfhosted-linux'[[:space:]]*\\}\\}([[:space:]]+#.*)?$"
   local lowered="${value,,}"
   [[ "$lowered" =~ $required ]] && return 0
   # A plain label is its own last fallback; inside an expression every `|| '<label>'` is.
@@ -65,6 +97,9 @@ lint() {
   guarded="$({ grep -oiE 'vars\.CI_SELFHOSTED[[:space:]]*\|\|[[:space:]]*vars\.CI_RUNNER_(LIGHT|STANDARD|HEAVY)' <<< "$value" || true; } | wc -l)"
   if ((tiers != guarded)); then
     error "$file" "$line" "every vars.CI_RUNNER_{LIGHT,STANDARD,HEAVY} must follow 'vars.CI_SELFHOSTED ||'"
+  fi
+  if (($(unguarded "$value") > 0)); then
+    error "$file" "$line" "every vars.CI_SELFHOSTED / vars.CI_RUNNER_* must be guarded by 'github.event.repository.private &&'"
   fi
   selfhosted="$({ grep -oiE 'vars\.CI_SELFHOSTED([^A-Za-z0-9_]|$)' <<< "$value" || true; } | wc -l)"
   if ((selfhosted != guarded)); then

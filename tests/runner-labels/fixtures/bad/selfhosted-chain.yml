@@ -1,3 +1,3 @@
 jobs:
   a:
-    runs-on: ${{ vars.CI_RUNNER_HEAVY || vars.CI_SELFHOSTED || 'selfhosted-linux' }}
+    runs-on: ${{ github.event.repository.private && (vars.CI_RUNNER_HEAVY || vars.CI_SELFHOSTED) || 'selfhosted-linux' }}

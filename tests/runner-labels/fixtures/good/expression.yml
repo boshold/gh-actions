@@ -2,10 +2,10 @@ jobs:
   a:
     runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
   b:
-    runs-on: ${{ vars.ci_selfhosted || vars.ci_runner_heavy || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event.repository.private && (vars.ci_selfhosted || vars.ci_runner_heavy)) || 'ubuntu-24.04' }}
   c:
     runs-on: >-
       ${{
-        matrix.os == 'arm64' && (vars.CI_RUNNER_ARM64 || 'ubuntu-24.04-arm') ||
-        (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD || 'ubuntu-24.04')
+        matrix.os == 'arm64' && (inputs.runner-arm64 || (github.event.repository.private && vars.CI_RUNNER_ARM64) || 'ubuntu-24.04-arm') ||
+        (inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04')
       }}

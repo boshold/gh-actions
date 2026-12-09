@@ -1,3 +1,3 @@
 jobs:
   a:
-    runs-on: ${{ vars.CI_SELFHOSTED || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event.repository.private && vars.CI_SELFHOSTED || 'ubuntu-24.04' }}

@@ -1,4 +1,4 @@
 jobs:
   a:
     runs-on: >-
-      ${{ vars.CI_SELFHOSTED || 'selfhosted-linux' }}
+      ${{ github.event.repository.private && vars.CI_SELFHOSTED || 'selfhosted-staging' }}
