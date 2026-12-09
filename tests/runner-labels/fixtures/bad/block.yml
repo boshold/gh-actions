@@ -1,0 +1,7 @@
+jobs:
+  a:
+    runs-on: >-
+      ${{
+        (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD || 'blacksmith-4vcpu-ubuntu-2404')
+      }}
+    timeout-minutes: 10

@@ -52,7 +52,9 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo "$SHELLCHECK" -x -P SCRIPTDIR "${scripts[@]}"
 
       - name: Runner label contract
-        run: tests/runner-labels/check.sh
+        run: |
+          tests/runner-labels/run.sh
+          tests/runner-labels/check.sh
 
       - name: zizmor
         shell: bash
