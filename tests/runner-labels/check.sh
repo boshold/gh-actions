@@ -6,8 +6,10 @@
 # - Every CI_RUNNER_{LIGHT,STANDARD,HEAVY} must be preceded by `vars.CI_SELFHOSTED ||`, and
 #   `vars.CI_SELFHOSTED ||` may only precede those tiers (never ARM64, MACOS or a literal).
 # - Every vars.CI_SELFHOSTED and vars.CI_RUNNER_* must sit inside a `github.event.repository.private &&`
-#   guard: directly after it, or inside the parenthesized group that follows it.
-# `runs-on: ${{ matrix.<key> }}` lints the `<key>:` values of the same file.
+#   guard: directly after it, or inside the parenthesized group that follows it. A negated
+#   `!github.event.repository.private` is never a guard (and is an error).
+# `runs-on: ${{ matrix.<key> }}` lints the `<key>:` values of the same file. Reusable-workflow inputs
+# `runner-*:` (in `with:`) are linted like runs-on.
 set -euo pipefail
 
 if (($# == 0)); then
@@ -76,6 +78,11 @@ lint() {
   # Requires self-hosted (queues while the pool is down); expression contexts are case-insensitive.
   local required="^\\$\\{\\{[[:space:]]*github\\.event\\.repository\\.private[[:space:]]*&&[[:space:]]*vars\\.ci_selfhosted[[:space:]]*\\|\\|[[:space:]]*'selfhosted-linux'[[:space:]]*\\}\\}([[:space:]]+#.*)?$"
   local lowered="${value,,}"
+  local negated='![[:space:]]*[(]*[[:space:]]*github\.event\.repository\.private'
+  if [[ "$lowered" =~ $negated ]]; then
+    error "$file" "$line" "negated private guard: use exactly 'github.event.repository.private &&'"
+    return 0
+  fi
   [[ "$lowered" =~ $required ]] && return 0
   # A plain label is its own last fallback; inside an expression every `|| '<label>'` is.
   # shellcheck disable=SC2016 # literal ${{
@@ -116,7 +123,7 @@ while IFS=$'\t' read -r file line value; do
   else
     lint "$file" "$line" "$value"
   fi
-done < <(extract runs-on "$@")
+done < <(extract runs-on "$@"; extract 'runner-[a-z0-9-]+' "$@")
 
 if ((failed)); then
   exit 1
