@@ -1,0 +1,3 @@
+jobs:
+  a:
+    runs-on: ${{ vars.ci_runner_standard || 'ubuntu-24.04' }}

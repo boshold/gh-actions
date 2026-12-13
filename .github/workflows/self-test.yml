@@ -51,6 +51,11 @@ jobs:
           mapfile -t scripts < <(find .github/actions tests -name '*.sh' | sort)
           docker run --rm -v "$PWD:/repo" -w /repo "$SHELLCHECK" -x -P SCRIPTDIR "${scripts[@]}"
 
+      - name: Runner label contract
+        run: |
+          tests/runner-labels/run.sh
+          tests/runner-labels/check.sh
+
       - name: zizmor
         shell: bash
         run: docker run --rm -v "$PWD:/repo" -w /repo "$ZIZMOR" --offline --min-severity low .
@@ -61,6 +66,11 @@ jobs:
 
       - name: Unit tests
         run: node --test 'tests/**/*.test.mjs'
+
+      - name: Action resolve tests
+        run: |
+          tests/setup/run.sh
+          tests/playwright/run.sh
 
   image-smoke:
     runs-on: ubuntu-latest

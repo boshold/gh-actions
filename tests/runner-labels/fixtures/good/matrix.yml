@@ -1,0 +1,10 @@
+jobs:
+  a:
+    strategy:
+      matrix:
+        include:
+          - target: linux
+            runner: ubuntu-24.04
+          - target: mac
+            runner: 'macos-latest'
+    runs-on: ${{ matrix.runner }}

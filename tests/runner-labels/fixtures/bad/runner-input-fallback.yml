@@ -1,0 +1,5 @@
+jobs:
+  ci:
+    uses: boshold/gh-actions/.github/workflows/nuxt-ci.yml@main
+    with:
+      runner-standard: blacksmith-4vcpu-ubuntu-2404

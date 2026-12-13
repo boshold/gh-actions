@@ -1,6 +1,8 @@
 name: Image build
 description: >-
-  Builds a Docker image with buildx and a gha layer cache. Typical use: build with push false
+  Builds a Docker image with buildx (docker-container builder in the job's own Docker; on self-hosted
+  runners that is the job's fresh dind) and a gha layer cache (pushes on self-hosted runners write but
+  never read the cache). Typical use: build with push false
   (loaded locally), smoke it, then call again with push true (cache hit) to publish. To publish the
   exact bytes that were tested, use push-by-digest, pull and smoke <image>@<digest>, then tag it with
   docker buildx imagetools create.
@@ -122,8 +124,8 @@ runs:
           ${{ inputs.build-secrets }}
         provenance: ${{ steps.prepare.outputs.provenance }}
         sbom: ${{ steps.prepare.outputs.sbom == 'true' }}
-        cache-from: type=gha,scope=${{ steps.prepare.outputs.cache-scope }}
-        cache-to: type=gha,mode=max,scope=${{ steps.prepare.outputs.cache-scope }}
+        cache-from: ${{ steps.prepare.outputs.cache-from }}
+        cache-to: ${{ steps.prepare.outputs.cache-to }}
 
     - id: digest
       if: inputs.push-by-digest == 'true'

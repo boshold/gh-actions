@@ -1,0 +1,13 @@
+on:
+  workflow_call:
+    inputs:
+      runner-light:
+        type: string
+        default: ""
+jobs:
+  ci:
+    uses: boshold/gh-actions/.github/workflows/nuxt-ci.yml@main
+    with:
+      runner-light: ${{ (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
+      runner-macos: ${{ inputs.runner-macos }}
+      runner-arm64: ubuntu-24.04-arm

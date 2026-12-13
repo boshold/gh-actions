@@ -115,3 +115,26 @@ test('digest push rejects tags and load, but accepts whitespace-only tags', () =
   assert.equal(blank.outputs.tags, '')
   assert.equal(blank.outputs.outputs, DIGEST_OUTPUTS)
 })
+
+test('gha cache by default; no remote BuildKit even if CI_BUILDKIT_HOST is set', () => {
+  const hosted = prepare({ CACHE_SCOPE: 'app', CI_BUILDKIT_HOST: 'tcp://10.250.0.11:1234' })
+  assert.equal(hosted.status, 0, hosted.log)
+  assert.equal(hosted.outputs['buildkit-host'], undefined)
+  assert.equal(hosted.outputs['cache-from'], 'type=gha,scope=app')
+  assert.equal(hosted.outputs['cache-to'], 'type=gha,mode=max,scope=app')
+})
+
+test('push on a self-hosted runner (CI_LOCAL_CACHE=1) writes the cache but never reads it', () => {
+  const selfPush = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1', PUSH: 'true', IMAGE: 'ghcr.io/o/app', TAGS: 'v1' })
+  assert.equal(selfPush.status, 0, selfPush.log)
+  assert.equal(selfPush.outputs['cache-from'], '')
+  const scopedPush = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1', CI_CACHE_SCOPED: '1', PUSH: 'true', IMAGE: 'ghcr.io/o/app', TAGS: 'v1' })
+  assert.equal(scopedPush.outputs['cache-from'], '', 'release pushes never read the cache, even on a ref-scoped server')
+  assert.equal(selfPush.outputs['cache-to'], 'type=gha,mode=max,scope=app')
+
+  const selfLoad = prepare({ CACHE_SCOPE: 'app', CI_LOCAL_CACHE: '1' })
+  assert.equal(selfLoad.outputs['cache-from'], 'type=gha,scope=app')
+
+  const hostedPush = prepare({ CACHE_SCOPE: 'app', PUSH: 'true', IMAGE: 'ghcr.io/o/app', TAGS: 'v1' })
+  assert.equal(hostedPush.outputs['cache-from'], 'type=gha,scope=app')
+})

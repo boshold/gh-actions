@@ -1,5 +1,5 @@
 name: Playwright
-description: Installs Playwright browsers with a cache keyed on the resolved Playwright version.
+description: Installs Playwright browsers with a cache keyed on the resolved Playwright version. Under CI_LOCAL_CACHE=1 browsers go to PLAYWRIGHT_BROWSERS_PATH without the cache or host deps; browsers baked into the runner image (CI_PLAYWRIGHT_BAKED_PATH) are used as is when the version matches.
 
 inputs:
   working-directory:
@@ -15,7 +15,7 @@ inputs:
     description: Custom install command run instead of the default install/install-deps (always runs)
     default: ""
   cache:
-    description: auto (GitHub cache unless CI_LOCAL_CACHE=1 on the runner) or off
+    description: auto (Actions cache, skipped when the runner sets CI_LOCAL_CACHE=1 without CI_CACHE_SCOPED=1, or when baked browsers match) or off
     default: auto
 
 outputs:
@@ -44,6 +44,7 @@ runs:
         key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.browsers-key }}
 
     - name: Install browsers
+      if: steps.resolve.outputs.install == 'true' || inputs.install-command != ''
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -51,10 +52,13 @@ runs:
         CMD: ${{ inputs.install-command }}
         BROWSERS: ${{ inputs.browsers }}
         CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        WITH_DEPS: ${{ steps.resolve.outputs.with-deps }}
       run: |
         set -euo pipefail
         if [[ -n "$CMD" ]]; then
           bash -euo pipefail -c "$CMD"
+        elif [[ "$WITH_DEPS" == false ]]; then
+          bash -euo pipefail -c "$CLI install $BROWSERS"
         elif [[ "$CACHE_HIT" == true ]]; then
           bash -euo pipefail -c "$CLI install-deps $BROWSERS"
         else
