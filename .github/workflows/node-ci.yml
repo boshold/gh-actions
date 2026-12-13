@@ -100,9 +100,9 @@ on:
         default: ""
         description: Starts Postgres for the check, matrix and extra jobs
       postgres-durable:
-        type: boolean
-        default: false
-        description: Keep Postgres data on a Docker volume with durable writes; false is tmpfs with fsync off
+        type: string
+        default: auto
+        description: auto (tmpfs with fsync off on self-hosted runners with CI_LOCAL_CACHE=1, durable elsewhere), true (Docker volume, durable writes) or false (tmpfs, fsync off)
       postgres-user:
         type: string
         default: postgres
@@ -202,7 +202,7 @@ env:
 jobs:
   # Validates inputs and maps auto commands per preset; an explicit empty command disables the step.
   resolve:
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       prepare: ${{ steps.cmd.outputs.prepare }}
@@ -260,7 +260,7 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(inputs.parallel && '["lint","typecheck","test"]' || '["all"]') }}
-    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner-light || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.check-timeout-minutes }}
     env:
       PREPARE_CMD: ${{ needs.resolve.outputs.prepare }}
@@ -456,7 +456,7 @@ jobs:
         matrix.os == 'arm64' && (inputs.runner-arm64 || (github.event.repository.private && vars.CI_RUNNER_ARM64) || 'ubuntu-24.04-arm') ||
         matrix.os == 'macos' && (inputs.runner-macos || (github.event.repository.private && vars.CI_RUNNER_MACOS) || 'macos-latest') ||
         matrix.os == 'windows' && 'windows-latest' ||
-        (inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04')
+        (inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-latest')
       }}
     timeout-minutes: ${{ inputs.matrix-timeout-minutes }}
     env:

@@ -27,12 +27,12 @@ Copy a starting point from [`templates/`](templates) and adjust it.
 Every job picks its runner with the same expression:
 
 ```yaml
-runs-on: ${{ inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04' }}
+runs-on: ${{ inputs.runner-standard || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-latest' }}
 ```
 
 - Public repositories always run on GitHub-hosted runners. `CI_SELFHOSTED` and `CI_RUNNER_*` variables are ignored there, so a public repository can never land on a self-hosted runner.
 - Private repositories use `CI_SELFHOSTED` (set while the self-hosted pool is up) for Linux jobs, then the `CI_RUNNER_LIGHT`, `CI_RUNNER_STANDARD`, `CI_RUNNER_HEAVY`, `CI_RUNNER_ARM64` and `CI_RUNNER_MACOS` repository or organization variables, and fall back to GitHub-hosted runners when no variable is set. ARM64 and macOS jobs never use `CI_SELFHOSTED`.
-- The last fallback is always a GitHub-hosted label (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest`). The self-test lint fails on a `blacksmith-*` or `selfhosted-*` fallback.
+- The last fallback is always a GitHub-hosted label (`ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`). The self-test lint fails on a `blacksmith-*` or `selfhosted-*` fallback.
 - Every `vars.CI_SELFHOSTED` and `vars.CI_RUNNER_*` must sit behind `github.event.repository.private &&` (directly, or inside the parenthesized group after it); the lint (`tests/runner-labels/check.sh`) fails otherwise, and on a negated `!github.event.repository.private`. It checks `runs-on`, matrix values used by `runs-on`, and `runner-*:` inputs passed in `with:`. A job that requires self-hosted uses exactly `${{ github.event.repository.private && vars.CI_SELFHOSTED || 'selfhosted-linux' }}`.
 - A `runner-*` input overrides all of them.
 
@@ -72,7 +72,7 @@ What keeps the fast stage fast:
 - One install per job, Nuxt prepared once. ESLint cache restored. `NUXT_TELEMETRY_DISABLED=1`.
 - Services start only in the `verify` job, once. The image is built in the same job, so the database and Mailpit are not started twice.
 - Docker builds use the BuildKit GitHub Actions cache (`type=gha`), scoped per Dockerfile.
-- Postgres keeps its data on tmpfs (2 GiB) with `fsync` off by default. Set `postgres-durable: true` on `nuxt-ci`, `node-ci`, `extra-tests`, `release-image` or `release-demo` (or on the `services` action) for a Docker volume with durable writes.
+- Postgres (container mode) keeps its data on tmpfs (2 GiB) with `fsync` off on self-hosted runners (`CI_LOCAL_CACHE=1`) and on a durable Docker volume elsewhere (`postgres-durable: auto`, the default). Set `true` or `false` on `nuxt-ci`, `node-ci`, `extra-tests`, `release-image` or `release-demo` (or on the `services` action) to force either.
 - Playwright browsers are cached by the resolved Playwright version. On a cache hit only the OS packages are installed.
 - `nuxt-build-cache: true` caches `node_modules/.cache/nuxt` for Nuxt's `experimental.buildCache`.
 
@@ -99,7 +99,7 @@ Workflows use these internally. They can also be used directly as `boshold/gh-ac
 |---|---|
 | `setup` | pnpm and Node (Bun optional), pnpm store cache, scoped registry auth, install |
 | `run` | Runs a command with multiline `env` and masked `env-secrets` |
-| `services` | Postgres (container on tmpfs unless `postgres-durable: true`, or PGDG binaries), Mailpit, docker compose |
+| `services` | Postgres (container, tmpfs on self-hosted by default, or PGDG binaries), Mailpit, docker compose |
 | `playwright` | Browser install with a version-keyed cache |
 | `image-build` | Buildx build (job's own Docker) with GHA cache, load or push |
 | `image-smoke` | Boots an image and checks `/api/health` |

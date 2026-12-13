@@ -92,9 +92,9 @@ on:
         type: string
         default: ""
       postgres-durable:
-        type: boolean
-        default: false
-        description: Keep Postgres data on a Docker volume with durable writes; false is tmpfs with fsync off
+        type: string
+        default: auto
+        description: auto (tmpfs with fsync off on self-hosted runners with CI_LOCAL_CACHE=1, durable elsewhere), true (Docker volume, durable writes) or false (tmpfs, fsync off)
       postgres-user:
         type: string
         default: postgres
@@ -161,7 +161,7 @@ on:
 
 jobs:
   release:
-    runs-on: ${{ inputs.runner || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_STANDARD)) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     outputs:
       version: ${{ steps.version.outputs.version }}
