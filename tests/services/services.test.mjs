@@ -41,13 +41,13 @@ function stateEnv(file) {
   }))
 }
 
-test('main records started services and post removes them', () => {
+test('main records started services and post removes them (self-hosted defaults)', () => {
   const box = sandbox()
   const compose = join(box.dir, 'compose file.yml')
   writeFileSync(compose, 'services: {}\n')
   const files = { GITHUB_OUTPUT: join(box.dir, 'out'), GITHUB_STATE: join(box.dir, 'state') }
   const main = node('index.mjs', {
-    ...files, PATH: box.path,
+    ...files, PATH: box.path, CI_LOCAL_CACHE: '1',
     'INPUT_POSTGRES-VERSION': '18', 'INPUT_POSTGRES-USER': 'u', 'INPUT_POSTGRES-PASSWORD': 'p w', 'INPUT_POSTGRES-DB': 'db',
     'INPUT_POSTGRES-PORT': '5432', 'INPUT_MAILPIT-VERSION': 'v1.30', 'INPUT_MAILPIT-HTTP-PORT': '8025', 'INPUT_MAILPIT-SMTP-PORT': '1025',
     'INPUT_COMPOSE-FILE': compose, 'INPUT_WAIT-SECONDS': '5', 'INPUT_NAME-SUFFIX': 'Run 1',
@@ -138,7 +138,7 @@ ${record}
 exit 0
 `)
   const files = { GITHUB_OUTPUT: join(box.dir, 'out'), GITHUB_STATE: join(box.dir, 'state') }
-  const main = node('index.mjs', { ...files, PATH: box.path, 'INPUT_POSTGRES-VERSION': '18', 'INPUT_POSTGRES-PORT': '5432', 'INPUT_POSTGRES-USER': 'u', 'INPUT_POSTGRES-DB': 'db', 'INPUT_WAIT-SECONDS': '5', 'INPUT_NAME-SUFFIX': 'v' })
+  const main = node('index.mjs', { ...files, PATH: box.path, 'INPUT_POSTGRES-VERSION': '18', 'INPUT_POSTGRES-DURABLE': 'false', 'INPUT_POSTGRES-PORT': '5432', 'INPUT_POSTGRES-USER': 'u', 'INPUT_POSTGRES-DB': 'db', 'INPUT_WAIT-SECONDS': '5', 'INPUT_NAME-SUFFIX': 'v' })
   assert.equal(main.status, 0, main.stdout + main.stderr)
   const run = calls(box.log).filter(call => call[1] === 'pull' || call[1] === 'run')
   assert.deepEqual(run[0], ['docker', 'pull', '--quiet', 'postgres:18'])
@@ -155,6 +155,24 @@ test('postgres-durable true keeps the image defaults', () => {
     ['docker', 'rm', '--force', '--volumes', 'ci-postgres-d'],
     ['docker', 'run', '-d', '--name', 'ci-postgres-d', '--pull', 'missing', '-p', '5432:5432',
       '-e', 'POSTGRES_USER=u', '-e', 'POSTGRES_PASSWORD=p', '-e', 'POSTGRES_DB=db', 'postgres:17'],
+  ])
+})
+
+test('hosted runners keep durable Postgres and Mailpit logs by default', () => {
+  const box = sandbox()
+  const files = { GITHUB_OUTPUT: join(box.dir, 'out'), GITHUB_STATE: join(box.dir, 'state') }
+  const main = node('index.mjs', {
+    ...files, PATH: box.path,
+    'INPUT_POSTGRES-VERSION': '18', 'INPUT_POSTGRES-DURABLE': 'auto', 'INPUT_POSTGRES-USER': 'u', 'INPUT_POSTGRES-PASSWORD': 'p', 'INPUT_POSTGRES-DB': 'db',
+    'INPUT_POSTGRES-PORT': '5432', 'INPUT_MAILPIT-VERSION': 'v1.30', 'INPUT_MAILPIT-HTTP-PORT': '8025', 'INPUT_MAILPIT-SMTP-PORT': '1025',
+    'INPUT_WAIT-SECONDS': '5', 'INPUT_NAME-SUFFIX': 'h',
+  })
+  assert.equal(main.status, 0, main.stdout + main.stderr)
+  const run = calls(box.log).filter(call => call[1] === 'run')
+  assert.deepEqual(run, [
+    ['docker', 'run', '-d', '--name', 'ci-postgres-h', '--pull', 'missing', '-p', '5432:5432',
+      '-e', 'POSTGRES_USER=u', '-e', 'POSTGRES_PASSWORD=p', '-e', 'POSTGRES_DB=db', 'postgres:18'],
+    ['docker', 'run', '-d', '--name', 'ci-mailpit-h', '--pull', 'missing', '-p', '1025:1025', '-p', '8025:8025', 'axllent/mailpit:v1.30'],
   ])
 })
 

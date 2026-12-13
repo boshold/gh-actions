@@ -54,7 +54,11 @@ if [[ -n "${POSTGRES_VERSION:-}" ]]; then
       image="postgres:${POSTGRES_VERSION}"
       storage=()
       server=()
-      case "${POSTGRES_DURABLE:-false}" in
+      durable="${POSTGRES_DURABLE:-auto}"
+      if [[ "$durable" == auto ]]; then
+        if [[ "${CI_LOCAL_CACHE:-}" == "1" ]]; then durable=false; else durable=true; fi
+      fi
+      case "$durable" in
         true) ;;
         false)
           # Throwaway data: tmpfs on the image's data volume (/var/lib/postgresql/data up to 17,
@@ -65,7 +69,7 @@ if [[ -n "${POSTGRES_VERSION:-}" ]]; then
           for volume in "${volumes[@]}"; do storage+=(--tmpfs "${volume}:size=2g"); done
           server=(postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off)
           ;;
-        *) echo "::error::invalid postgres-durable: ${POSTGRES_DURABLE} (true, false)"; exit 1 ;;
+        *) echo "::error::invalid postgres-durable: ${POSTGRES_DURABLE} (auto, true, false)"; exit 1 ;;
       esac
       docker run -d --name "$pg" --pull missing \
         "${storage[@]}" \
@@ -117,9 +121,11 @@ if [[ -n "${MAILPIT_VERSION:-}" ]]; then
   mp="ci-mailpit-${suffix}"
   state mailpit_container "$mp"
   docker rm --force --volumes "$mp" >/dev/null 2>&1 || true
-  # Deliberate tradeoff: --log-driver none saves the log writes of every received mail, at the cost of no
-  # docker logs on failure. Mail content stays readable through the Mailpit API.
-  docker run -d --name "$mp" --pull missing --log-driver none \
+  # Self-hosted (CI_LOCAL_CACHE=1): --log-driver none saves the log writes of every received mail, at the
+  # cost of no docker logs on failure. Mail content stays readable through the Mailpit API.
+  log=()
+  [[ "${CI_LOCAL_CACHE:-}" == "1" ]] && log=(--log-driver none)
+  docker run -d --name "$mp" --pull missing "${log[@]}" \
     -p "${MAILPIT_SMTP_PORT}:1025" \
     -p "${MAILPIT_HTTP_PORT}:8025" \
     "axllent/mailpit:${MAILPIT_VERSION}" >/dev/null
