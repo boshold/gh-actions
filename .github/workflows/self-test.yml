@@ -215,6 +215,29 @@ jobs:
            "schema": "prisma/sqlite/schema.prisma", "migrations": "prisma/sqlite/migrations"}
         ]
 
+  # release-tag.yml never runs on a push, so there is nothing to reuse.
+  ci-status:
+    uses: $/.github/workflows/ci-status.yml
+    permissions:
+      actions: read
+    with:
+      workflow: release-tag.yml
+      wait-minutes: 0
+
+  ci-status-result:
+    needs: ci-status
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Nothing to reuse
+        env:
+          RESULT: ${{ needs.ci-status.outputs.passed }}, ${{ needs.ci-status.outputs.reason }}
+        # Not "status unknown": the API was really read.
+        run: |
+          echo "$RESULT"
+          [[ "$RESULT" == "false, no matching run" ]]
+
   # Dry runs: version, build, smoke, scan. Nothing is pushed, published or released.
   release-tag:
     uses: $/.github/workflows/release-tag.yml

@@ -26,11 +26,24 @@ permissions:
   contents: read
 
 jobs:
+  # Only when ci.yml runs the same tests on every push to main as it does here. Remove this job if
+  # some tests run only at release.
+  ci-status:
+    uses: boshold/gh-actions/.github/workflows/ci-status.yml@v1
+    permissions:
+      actions: read
+    with:
+      workflow: ci.yml
+
+  # Skipped when CI already passed on this commit. Jobs after a skipped job need an explicit `if`.
   ci:
+    needs: ci-status
+    if: ${{ !cancelled() && needs.ci-status.outputs.passed != 'true' }}
     uses: $/.github/workflows/ci.yml
 
   tag:
-    needs: ci
+    needs: [ci-status, ci]
+    if: ${{ !cancelled() && (needs.ci-status.outputs.passed == 'true' || needs.ci.result == 'success') }}
     uses: boshold/gh-actions/.github/workflows/release-tag.yml@v1
     permissions:
       contents: write
@@ -43,6 +56,7 @@ jobs:
 
   build:
     needs: tag
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,7 +98,7 @@ jobs:
 
   assets:
     needs: [tag, build]
-    if: ${{ !inputs.dry-run }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && !inputs.dry-run }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

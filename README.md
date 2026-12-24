@@ -83,6 +83,7 @@ What keeps the fast stage fast:
 | `nuxt-ci.yml` | Nuxt app CI with stages, Postgres/Mailpit/compose, Prisma check, Playwright, image build, smoke and push. Output `image-digest`, `image`. |
 | `node-ci.yml` | CI for libraries, CLIs and Nuxt modules (`preset: nuxt-module`). Pack-and-install smoke, node/OS matrix. |
 | `extra-tests.yml` | The `extra-tests` jobs, used by both CI workflows. Callable on its own. |
+| `ci-status.yml` | Tells a release whether CI already passed on its commit, waits for a run in progress. |
 | `prisma-check.yml` | Migration checks against one or more databases (Postgres, SQLite) plus parity between them. |
 | `release-npm.yml` | Version, build, tag, publish to GitHub Packages, finalize the GitHub release. |
 | `release-image.yml` | Version, build image, smoke, scan, push, tag `vX.Y.Z`/`X.Y.Z`/`latest`, release with SBOM. |
@@ -110,7 +111,7 @@ Workflows use these internally. They can also be used directly as `boshold/gh-ac
 | `release-version` | Next version, bumps manifests, release commit and tag |
 | `release-publish` | Default-branch gate, atomic push, GitHub release |
 | `release-assets` | Uploads files and SHA256SUMS to a release |
-| `ci-status` | Checks whether a workflow already passed for a commit |
+| `ci-status` | Checks whether a workflow already passed for a commit, optionally waits for it |
 | `preview-slot` | Decides which pull request owns the single preview deployment |
 | `dokploy-deploy` | Dokploy deploy, backup gate, health wait, rollback |
 
@@ -119,7 +120,7 @@ Workflows use these internally. They can also be used directly as `boshold/gh-ac
 Releases always go through CI first. The caller's `release.yml` is a manual `workflow_dispatch`:
 
 1. `bump`: `patch`, `minor`, `major`, or a prerelease bump (`prerelease`, `prepatch`, `preminor`, `premajor`, with `preid`, default `rc`).
-2. The caller's CI runs with `stage: release`.
+2. The caller's CI runs with `stage: release`, or is skipped when it [already passed](#reuse-green-ci) on this commit.
 3. When it is green, a `release-*` workflow bumps the version, commits `chore(release): vX.Y.Z`, tags, pushes, creates the GitHub release and publishes.
 4. Optional deploy jobs follow.
 
@@ -134,6 +135,35 @@ Details:
 - The image scan (Trivy, fixable HIGH/CRITICAL) reports to the job summary with a warning and does not block the release; `scan-fail: true` makes it blocking. Dependabot (see `templates/dependabot.yml`, including the `docker` ecosystem) keeps dependencies and base images current.
 - The same applies to `nuxt-ci.yml` with `image-push: true`: `verify` pushes and tests the digest, `image-push` tags it once every job is green. Failed runs leave untagged versions in GHCR. Set a cleanup policy for untagged versions on the package (for example [actions/delete-package-versions](https://github.com/actions/delete-package-versions) with `delete-only-untagged-versions: true` on a schedule).
 - npmjs.com: trusted publishing is bound to the caller's workflow file, so publishing runs in the caller's job with the `npm-publish` action. See `templates/ts-lib-npmjs/release.yml`.
+
+### Reuse green CI
+
+A release usually starts right after the push to the default branch, so the same CI would run twice on one commit. `ci-status.yml` reports whether the push run passed, and waits for it while it is running:
+
+```yaml
+ci-status:
+  uses: boshold/gh-actions/.github/workflows/ci-status.yml@v1
+  permissions:
+    actions: read
+  with:
+    workflow: ci.yml # the workflow that runs CI on pushes to the default branch
+
+ci:
+  needs: ci-status
+  if: ${{ !cancelled() && needs.ci-status.outputs.passed != 'true' }}
+  uses: ./.github/workflows/ci.yml
+  # permissions, stage: release and secrets as before
+
+release:
+  needs: [ci-status, ci]
+  if: ${{ !cancelled() && (needs.ci-status.outputs.passed == 'true' || needs.ci.result == 'success') }}
+```
+
+- Use it only when the push run covers everything the release CI does. With release-only tests (`stage: release` entries in `extra-tests`, or the `node-ci` matrix with its default `matrix-stage: release`) the skipped CI would drop them.
+- Only the newest `push` run of the same commit on the default branch counts. Pull request runs never do.
+- CI runs as usual when that run failed, was cancelled, does not exist (it gets one minute to appear), cannot be read, takes longer than `wait-minutes` (default 45), or has had no job running for 10 minutes (the waiting job may hold the runner it needs).
+- Every job after `release` needs its own `if`, for example `${{ !cancelled() && needs.release.result == 'success' }}`. Without one, GitHub skips it because `ci` was skipped.
+- Waiting occupies a light runner, which is billed on hosted runners.
 
 ## Contracts
 
