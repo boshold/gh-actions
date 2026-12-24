@@ -1,0 +1,43 @@
+name: CI status
+
+# Tells a release whether CI already passed on its commit, waiting for a run in progress, so the same
+# tests do not run twice. Only for repositories whose push CI covers everything the release CI does.
+# Callers grant actions: read. Anything but a green run reports passed = false: run CI then (see README).
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        type: string
+        default: ci.yml
+        description: File name of the workflow that runs CI on pushes to the default branch
+      wait-minutes:
+        type: number
+        default: 45
+        description: How long to wait for a run in progress, at most 55
+      runner:
+        type: string
+        default: ""
+    outputs:
+      passed:
+        description: "'true' when CI passed on this commit"
+        value: ${{ jobs.status.outputs.passed }}
+      reason:
+        description: Why it passed or not, for logs
+        value: ${{ jobs.status.outputs.reason }}
+
+jobs:
+  status:
+    runs-on: ${{ inputs.runner || (github.event.repository.private && (vars.CI_SELFHOSTED || vars.CI_RUNNER_LIGHT)) || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.status.outputs.passed }}
+      reason: ${{ steps.status.outputs.reason }}
+    steps:
+      - id: status
+        uses: $/.github/actions/ci-status
+        with:
+          workflow: ${{ inputs.workflow }}
+          wait-minutes: ${{ inputs.wait-minutes }}

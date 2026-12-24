@@ -28,7 +28,19 @@ permissions:
   contents: read
 
 jobs:
+  # deploy-stage.yml runs the full CI on every push to main. Remove this job once ci.yml has
+  # release-stage tests, which that run does not cover.
+  ci-status:
+    uses: boshold/gh-actions/.github/workflows/ci-status.yml@v1
+    permissions:
+      actions: read
+    with:
+      workflow: deploy-stage.yml
+
+  # Skipped when CI already passed on this commit. Jobs after a skipped job need an explicit `if`.
   ci:
+    needs: ci-status
+    if: ${{ !cancelled() && needs.ci-status.outputs.passed != 'true' }}
     uses: $/.github/workflows/ci.yml
     permissions:
       contents: read
@@ -40,7 +52,8 @@ jobs:
       PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
   release:
-    needs: ci
+    needs: [ci-status, ci]
+    if: ${{ !cancelled() && (needs.ci-status.outputs.passed == 'true' || needs.ci.result == 'success') }}
     uses: boshold/gh-actions/.github/workflows/release-image.yml@v1
     permissions:
       contents: write
@@ -64,7 +77,7 @@ jobs:
 
   production:
     needs: release
-    if: ${{ !inputs.dry-run }}
+    if: ${{ !cancelled() && needs.release.result == 'success' && !inputs.dry-run }}
     uses: boshold/gh-actions/.github/workflows/deploy-dokploy.yml@v1
     permissions:
       contents: read

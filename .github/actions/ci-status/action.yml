@@ -1,5 +1,5 @@
 name: CI status
-description: Reports whether a workflow already completed successfully on a commit, so a release can reuse green CI.
+description: Reports whether a workflow already passed on a commit, so a release can reuse green CI. Can wait for a run in progress.
 
 inputs:
   workflow:
@@ -8,15 +8,26 @@ inputs:
   sha:
     description: Commit sha; defaults to GITHUB_SHA
     default: ""
+  event:
+    description: Only runs started by this event count; pull request runs may cover less
+    default: push
+  branch:
+    description: Only runs on this branch count; empty is the default branch
+    default: ""
+  wait-minutes:
+    description: How long to wait for an unfinished run (a missing one gets at most 1 minute to appear); 0 checks once
+    default: "0"
   token:
     description: Token with actions read
     default: ${{ github.token }}
 
 outputs:
   passed:
-    description: true when a successful run exists
+    description: true when the newest matching run succeeded; false also when the status cannot be read
   run-id:
     description: Id of that run, empty otherwise
+  reason:
+    description: Why it passed or not, for logs
 
 runs:
   using: node24
